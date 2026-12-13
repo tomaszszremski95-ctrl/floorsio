@@ -1,0 +1,29 @@
+# zależności i wyniki budowania
+node_modules/
+www/
+dist-web/
+android/app/src/main/assets/www/
+android/**/build/
+android/.gradle/
+android/.idea/
+android/.kotlin/
+android/local.properties
+
+# klucze, hasła, dane dostępu – nigdy w repozytorium
+*.jks
+*.keystore
+keystore.properties
+deploy/serwer.local.ps1
+deploy/WDROZENIE.md
+.env*
+
+# gotowe paczki, materiały i pliki robocze
+*.apk
+*.aab
+*.zip
+sklep/
+google-play/
+media/
+film/
+.claude/
+site/google*.html

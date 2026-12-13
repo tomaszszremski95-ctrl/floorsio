@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Floorsio – kalkulator paneli i wycena dla montażysty podłóg</title>
+<meta name="description" content="Darmowa aplikacja dla montażystów podłóg i drzwi: zmierz pokój w telefonie, a Floorsio policzy paczki paneli, odpad, listwy i robociznę i złoży wycenę w PDF.">
+<meta name="theme-color" content="#24211e">
+<script>
+// Aplikacja przeniosła się pod /app/. Prosto do niej: aplikacja dodana do ekranu telefonu i linki z zaproszeniem (/#zaproszenie=…).
+// Wersje ukraińska i angielska leżą pod /uk/ i /en/ (generuje je build.mjs). Na / przekierowujemy tylko kogoś,
+// kto wybrał już ten język albo ma telefon po ukraińsku – roboty wyszukiwarek zostają na polskiej stronie.
+(function () {
+  try {
+    var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone;
+    if (location.pathname === '/' && (standalone || /zaproszenie=/.test(location.hash))) { location.replace('/app/' + location.hash); return; }
+    if (location.pathname !== '/' && location.pathname !== '/index.html') return;
+    var q = new URLSearchParams(location.search).get('lang'), saved = null;
+    try { saved = localStorage.getItem('floorio-lang'); } catch (e) { /* brak */ }
+    if (q === 'pl') { try { localStorage.setItem('floorio-lang', 'pl'); } catch (e) { /* brak */ } }
+    var want = q || saved || ((navigator.language || '').slice(0, 2) === 'uk' ? 'uk' : 'pl');
+    if (want === 'uk' || want === 'en') location.replace('/' + want + '/' + location.hash);
+  } catch (e) { /* zostaje strona */ }
+})();
+</script>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="canonical" href="https://floorsio.pl/">
+<link rel="alternate" hreflang="pl" href="https://floorsio.pl/">
+<link rel="alternate" hreflang="uk" href="https://floorsio.pl/uk/">
+<link rel="alternate" hreflang="en" href="https://floorsio.pl/en/">
+<link rel="alternate" hreflang="x-default" href="https://floorsio.pl/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Floorsio">
+<meta property="og:locale" content="pl_PL">
+<meta property="og:url" content="https://floorsio.pl/">
+<meta property="og:title" content="Floorsio – kalkulator paneli i wycena dla montażysty podłóg">
+<meta property="og:description" content="Zmierz pokój, ułóż panele i wyślij wycenę, zanim wyjdziesz od klienta.">
+<meta property="og:image" content="https://floorsio.pl/img/og-pl.jpg">
+<meta property="og:image:width" content="1024">
+<meta property="og:image:height" content="500">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Floorsio", "url": "https://floorsio.pl/", "applicationCategory": "BusinessApplication", "operatingSystem": "Android, Web", "inLanguage": ["pl", "uk", "en"], "description": "Darmowa aplikacja dla montażystów podłóg i drzwi: zmierz pokój w telefonie, a Floorsio policzy paczki paneli, odpad, listwy i robociznę i złoży wycenę w PDF.", "image": "https://floorsio.pl/img/og-pl.jpg", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "PLN"}, "publisher": {"@type": "Organization", "name": "Floorsio", "url": "https://floorsio.pl/", "email": "contact@floorsio.pl"}}
+</script>
+<style>
+:root {
+  --beton: #24211e;      /* tło: wylewka */
+  --wylewka: #2e2a26;    /* podniesione powierzchnie */
+  --szew: #3d3833;       /* linie, ramki */
+  --kreda: #f2ede4;      /* tekst */
+  --kreda-2: #bdb4a8;    /* tekst drugorzędny */
+  --dab: #c9a074;        /* drewno */
+  --pomaranczowy: #e0742b; /* marka */
+  --miara: #2f7de1;      /* wymiary – jak w aplikacji */
+  --display: "Bahnschrift", "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--beton); color: var(--kreda); font: 17px/1.55 var(--body); }
+a { color: inherit; }
+img { display: block; max-width: 100%; height: auto; }
+:focus-visible { outline: 3px solid var(--miara); outline-offset: 3px; border-radius: 6px; }
+.wrap { width: min(1120px, 100% - 40px); margin: 0 auto; }
+
+/* nagłówek */
+.top { display: flex; align-items: center; justify-content: space-between; padding: 18px 0; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; font: 700 22px/1 var(--display); letter-spacing: .01em; }
+.brand svg { width: 36px; height: 36px; }
+.top-right { display: flex; align-items: center; gap: 14px; }
+.login { font-weight: 700; text-decoration: none; padding: 9px 14px; border-radius: 10px; border: 2px solid var(--szew); font-size: 15px; white-space: nowrap; }
+.login:hover { border-color: var(--kreda-2); }
+@media (max-width: 400px) { .login { padding: 8px 10px; } .langs a { padding: 8px 7px; } }
+.langs { display: flex; gap: 2px; background: var(--wylewka); border-radius: 10px; padding: 3px; }
+.langs a { text-decoration: none; border: 0; background: none; color: var(--kreda-2); font: 600 14px/1 var(--body); padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.langs a[aria-current="page"] { background: var(--kreda); color: var(--beton); }
+
+/* hero */
+.hero { display: grid; gap: 40px; padding: 28px 0 72px; align-items: center; }
+@media (min-width: 900px) { .hero { grid-template-columns: 1fr 1fr; gap: 56px; padding-top: 48px; } }
+h1, h2, h3 { font-family: var(--display); font-stretch: condensed; line-height: 1.04; margin: 0; letter-spacing: -.005em; }
+h1 { font-size: clamp(40px, 6.4vw, 68px); font-weight: 700; max-width: 14ch; }
+.lead { font-size: 19px; color: var(--kreda-2); max-width: 38ch; margin: 22px 0 30px; }
+.cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.btn { display: inline-flex; flex-direction: column; justify-content: center; min-height: 56px; padding: 10px 24px; border-radius: 14px; text-decoration: none; font: 700 18px/1.15 var(--body); border: 2px solid transparent; }
+.btn small { font-weight: 500; font-size: 13px; opacity: .85; }
+.btn.main { background: var(--pomaranczowy); color: #fff; }
+.btn.main:hover { background: #ec8240; }
+.btn.alt { border-color: var(--szew); color: var(--kreda); }
+.btn.alt:hover { border-color: var(--kreda-2); }
+.free { margin: 18px 0 0; color: var(--kreda-2); font-size: 15px; }
+/* Wspomóż projekt: w nagłówku (na wąskim ekranie samo serce) i pod przyciskami pobierania */
+.donate-top { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #e0742b; font-size: 15px; white-space: nowrap; }
+.donate-top::before, .hero-donate::before { content: '\2665'; font-size: 1.1em; line-height: 1; }
+.donate-top:hover { background: rgba(224, 116, 43, .12); }
+.donate-top[hidden], .hero-donate[hidden] { display: none; }
+@media (max-width: 560px) { .donate-top span { display: none; } .donate-top { padding: 8px; font-size: 18px; } .top-right { gap: 6px; } }
+/* telefon: logo bez napisu, żeby zmieściły się serce, „Otwórz aplikację” i języki */
+@media (max-width: 440px) { .brand-name { display: none; } .langs a { padding: 7px 6px; } .login { padding: 8px 10px; } .donate-top { padding: 6px; } }
+.hero-donate { display: inline-flex; align-items: center; gap: 7px; margin-top: 10px; color: #e0742b; font-weight: 700; font-size: 15px; text-decoration: none; border-bottom: 1px solid rgba(224, 116, 43, .4); }
+.hero-donate:hover { border-bottom-color: #e0742b; }
+
+/* podłoga układająca się deska po desce */
+.floor { position: relative; aspect-ratio: 5 / 4; max-width: 560px; width: 100%; justify-self: center; margin-bottom: 30%; }
+.floor svg.planks { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.planks .plank { opacity: 0; transform: translateY(-6px); animation: lay .38s ease-out forwards; }
+@keyframes lay { to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .planks .plank { animation: none; opacity: 1; transform: none; } }
+.dim { position: absolute; background: var(--miara); color: #fff; font: 700 15px/1 var(--body); font-variant-numeric: tabular-nums; padding: 6px 10px; border-radius: 99px; box-shadow: 0 2px 0 rgba(0,0,0,.25); }
+.dim.w { top: -14px; left: 50%; transform: translateX(-50%); }
+.dim.h { left: 8px; top: 50%; transform: translateY(-50%); }
+.phone { position: absolute; right: -4%; top: 12%; width: 46%; border-radius: 30px; background: #141210; padding: 7px; box-shadow: 0 30px 60px rgba(0,0,0,.45); }
+.phone img { border-radius: 24px; width: 100%; aspect-ratio: 390 / 844; object-fit: cover; object-position: top; }
+@media (max-width: 520px) { .phone { right: 0; } }
+
+/* kroki */
+section { padding: 72px 0; }
+h2 { font-size: clamp(32px, 4.6vw, 48px); font-weight: 700; max-width: 20ch; }
+.sub { color: var(--kreda-2); max-width: 52ch; margin: 14px 0 0; }
+.steps { list-style: none; margin: 48px 0 0; padding: 0; display: grid; gap: 56px; }
+.step { display: grid; gap: 26px; align-items: center; }
+@media (min-width: 820px) {
+  .step { grid-template-columns: 260px 1fr; gap: 64px; }
+  .step:nth-child(even) { grid-template-columns: 1fr 260px; }
+  .step:nth-child(even) .shot { order: 2; }
+}
+.shot { border-radius: 30px; background: #141210; padding: 7px; width: min(260px, 72vw); justify-self: center; box-shadow: 0 24px 48px rgba(0,0,0,.35); }
+.shot img { border-radius: 24px; aspect-ratio: 390 / 844; object-fit: cover; object-position: top; width: 100%; }
+.step h3 { font-size: 34px; font-weight: 700; display: flex; align-items: center; gap: 14px; }
+.step .n { flex: none; background: var(--miara); color: #fff; font: 700 16px/1 var(--body); font-variant-numeric: tabular-nums; padding: 7px 12px; border-radius: 99px; }
+.step p { color: var(--kreda-2); max-width: 44ch; margin: 14px 0 0; font-size: 18px; }
+
+/* prywatność – pas „szyfru” */
+.film { background: var(--wylewka); border-top: 1px solid var(--szew); border-bottom: 1px solid var(--szew); }
+.film .wrap { display: grid; gap: 36px; justify-items: start; }
+@media (min-width: 820px) { .film .wrap { grid-template-columns: 1fr 300px; align-items: center; gap: 64px; } }
+.film-note { color: var(--kreda-2); font-size: 15px; margin: 18px 0 0; }
+.film-box { position: relative; justify-self: center; width: min(300px, 78vw); border-radius: 30px; background: #141210; padding: 7px; box-shadow: 0 24px 48px rgba(0,0,0,.35); }
+.film-box video { display: block; width: 100%; height: auto; aspect-ratio: 9 / 16; border-radius: 24px; background: #241d17; }
+.film-play { position: absolute; inset: 0; margin: auto; width: 84px; height: 84px; border: 0; border-radius: 50%; background: var(--pomaranczowy); color: #fff; cursor: pointer; display: grid; place-items: center; box-shadow: 0 10px 30px rgba(0,0,0,.45); transition: transform .15s; }
+.film-play:hover { transform: scale(1.06); }
+.film-play:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+.film-play svg { width: 34px; height: 34px; margin-left: 5px; }
+.film-play[hidden] { display: none; }
+.secret { background: var(--wylewka); border-top: 1px solid var(--szew); border-bottom: 1px solid var(--szew); }
+.secret .wrap { display: grid; gap: 36px; }
+@media (min-width: 900px) { .secret .wrap { grid-template-columns: 1.1fr 1fr; align-items: center; } }
+.cipher { font: 600 15px/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--kreda-2); background: var(--beton); border: 1px solid var(--szew); border-radius: 16px; padding: 22px; overflow: hidden; }
+.cipher .row { display: grid; grid-template-columns: 7.5em 1fr; gap: 12px; padding: 6px 0; }
+.cipher .row + .row { border-top: 1px dashed var(--szew); }
+.cipher b { color: var(--kreda); font-weight: 600; }
+.cipher .x { color: var(--dab); word-break: break-all; }
+.facts { list-style: none; padding: 0; margin: 26px 0 0; display: grid; gap: 14px; }
+.facts li { padding-left: 30px; position: relative; color: var(--kreda-2); }
+.facts li::before { content: ""; position: absolute; left: 0; top: .5em; width: 14px; height: 8px; border-left: 3px solid var(--pomaranczowy); border-bottom: 3px solid var(--pomaranczowy); transform: rotate(-45deg); }
+.facts b { color: var(--kreda); }
+
+/* na co dzień */
+.more { columns: 2 280px; column-gap: 48px; margin: 40px 0 0; padding: 0; list-style: none; }
+.more li { break-inside: avoid; padding: 16px 0; border-top: 1px solid var(--szew); }
+.more b { display: block; font: 700 21px/1.2 var(--display); font-stretch: condensed; margin-bottom: 4px; }
+.more span { color: var(--kreda-2); }
+
+/* cena */
+.price { display: grid; gap: 28px; margin-top: 40px; }
+@media (min-width: 820px) { .price { grid-template-columns: 1fr 1fr 1.2fr; align-items: stretch; } }
+.plan { border: 2px solid var(--szew); border-radius: 18px; padding: 26px; }
+.plan:first-child { border-color: var(--pomaranczowy); }
+.plan.support { display: flex; flex-direction: column; gap: 4px; background: rgba(224,116,43,.07); }
+.plan.support .support-h { font: 700 26px/1.1 var(--display); font-stretch: condensed; }
+.plan.support .btn { margin-top: auto; align-self: flex-start; }
+.plan.support p { margin-bottom: 18px; }
+.plan .amount { font: 700 64px/1 var(--display); font-stretch: condensed; font-variant-numeric: tabular-nums; }
+.plan .amount small { font: 600 18px/1 var(--body); color: var(--kreda-2); margin-left: 6px; }
+.plan p { margin: 10px 0 0; color: var(--kreda-2); }
+.included { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; align-content: start; }
+.included li { padding-left: 30px; position: relative; }
+.included li::before { content: ""; position: absolute; left: 2px; top: .45em; width: 14px; height: 8px; border-left: 3px solid var(--dab); border-bottom: 3px solid var(--dab); transform: rotate(-45deg); }
+.notice { margin-top: 28px; padding: 18px 22px; border-radius: 14px; background: rgba(47,125,225,.12); border: 1px solid rgba(47,125,225,.45); max-width: 70ch; }
+
+/* pytania */
+.faq { margin-top: 32px; max-width: 760px; }
+.faq details { border-top: 1px solid var(--szew); }
+.faq details:last-child { border-bottom: 1px solid var(--szew); }
+.faq summary { cursor: pointer; list-style: none; padding: 20px 40px 20px 0; position: relative; font: 700 21px/1.25 var(--display); font-stretch: condensed; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; position: absolute; right: 6px; top: 16px; font: 400 28px/1 var(--body); color: var(--pomaranczowy); }
+.faq details[open] summary::after { content: "–"; }
+.faq p { margin: 0 0 22px; color: var(--kreda-2); max-width: 62ch; }
+
+/* koniec */
+.final { text-align: left; padding: 80px 0; }
+.final h2 { max-width: 18ch; margin-bottom: 26px; }
+.guide-link { margin: 26px 0 0; font-weight: 700; }
+.guide-link a { color: var(--pomaranczowy); text-decoration-thickness: 1px; text-underline-offset: 4px; }
+footer { border-top: 1px solid var(--szew); padding: 28px 0 40px; color: var(--kreda-2); font-size: 15px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 14px 26px; align-items: center; justify-content: space-between; }
+footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+footer a { color: var(--kreda-2); }
+footer a:hover { color: var(--kreda); }
+
+/* okno „jak zainstalować” i zgłoszenie uwagi */
+dialog.dlg { border: 1px solid var(--szew); border-radius: 18px; background: var(--wylewka); color: var(--kreda); padding: 24px; width: min(560px, calc(100vw - 24px)); max-height: calc(100vh - 32px); }
+dialog.dlg::backdrop { background: rgba(10, 8, 6, .7); }
+dialog.dlg h2 { font-size: 28px; margin-bottom: 14px; padding-right: 36px; }
+.dlg-x { position: absolute; top: 14px; right: 14px; width: 40px; height: 40px; border-radius: 10px; border: 0; background: none; color: var(--kreda-2); font-size: 26px; line-height: 1; cursor: pointer; }
+.dlg-x:hover { background: var(--szew); color: var(--kreda); }
+.opt { border: 2px solid var(--szew); border-radius: 14px; padding: 16px 18px; }
+.opt + .opt { margin-top: 12px; }
+.opt h3 { font-size: 21px; margin-bottom: 6px; }
+.opt p { margin: 0 0 12px; color: var(--kreda-2); font-size: 15.5px; }
+.opt ol { margin: 0 0 14px; padding-left: 20px; color: var(--kreda-2); font-size: 15.5px; }
+.opt .btn { width: 100%; text-align: center; align-items: center; }
+.opt.web { border-color: rgba(224, 116, 43, .45); }
+.fb-btn { position: fixed; right: 14px; bottom: 14px; z-index: 20; width: 46px; height: 46px; border-radius: 50%; border: 1px solid var(--szew); background: var(--wylewka); color: var(--kreda-2); display: grid; place-items: center; cursor: pointer; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); opacity: .9; }
+.fb-btn:hover { color: var(--kreda); opacity: 1; border-color: var(--kreda-2); }
+.fb-btn svg { width: 22px; height: 22px; }
+.fb-form { display: grid; gap: 12px; }
+.fb-form label { display: grid; gap: 5px; font-size: 14px; font-weight: 600; color: var(--kreda-2); }
+.fb-form textarea, .fb-form input { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid var(--szew); background: var(--beton); color: var(--kreda); font: 16px/1.45 var(--body); }
+.fb-form textarea { min-height: 130px; resize: vertical; }
+.fb-form textarea:focus, .fb-form input:focus { outline: none; border-color: var(--pomaranczowy); }
+.fb-form .hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.fb-form .btn { border: 0; cursor: pointer; justify-self: end; min-height: 48px; }
+.fb-msg { font-size: 15px; min-height: 1em; margin: 0; }
+.fb-msg.bad { color: #ef6b5b; }
+.fb-note { font-size: 13px; color: var(--kreda-2); margin: 0; }
+footer { padding-bottom: 70px; }
+/* pasek „wkrótce w Google Play” nad nagłówkiem – znika sam, gdy PLAY_URL jest wpisany */
+.soon { background: rgba(224, 116, 43, .13); border-bottom: 1px solid rgba(224, 116, 43, .35); font-size: 15px; line-height: 1.4; }
+.soon p { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; margin: 0 auto; padding: 9px 0; text-align: center; }
+.soon-tag { background: var(--pomaranczowy); color: var(--beton); font: 700 13px/1 var(--body); padding: 5px 9px; border-radius: 99px; white-space: nowrap; }
+.soon a { color: var(--kreda); font-weight: 700; text-decoration-color: var(--pomaranczowy); text-decoration-thickness: 2px; text-underline-offset: 3px; }
+.soon a:hover { color: #fff; }
+.soon[hidden] { display: none; }
+</style>
+</head>
+<body>
+<div class="soon js-soon">
+  <p class="wrap"><span class="soon-tag" data-t="soonTag">Wkrótce</span><span data-t="soonText">Floorsio na Androida trafi do Google Play.</span><a class="js-apk" href="/app/?instaluj=1" data-t="soonLink">Już teraz zainstalujesz je stąd, za darmo</a></p>
+</div>
+<header class="wrap top">
+  <a class="brand" href="/" aria-label="Floorsio">
+    <svg viewBox="0 0 108 108" aria-hidden="true"><rect width="108" height="108" rx="26" fill="#e0742b"/><path fill="#fff" d="M33,44 L53.2,30.53 L53.2,38.53 L33,52 Z M54.8,30.53 L75,44 L75,52 L54.8,38.53 Z M33,56 L53.2,42.53 L53.2,50.53 L33,64 Z M54.8,42.53 L75,56 L75,64 L54.8,50.53 Z M33,68 L53.2,54.53 L53.2,62.53 L33,76 Z M54.8,54.53 L75,68 L75,76 L54.8,62.53 Z"/></svg>
+    <span class="brand-name">Floorsio</span>
+  </a>
+  <div class="top-right">
+  <a class="donate-top js-donate" href="#" target="_blank" rel="noopener" hidden aria-label="Wspomóż projekt" data-t-aria="supH"><span data-t="supTop">Wspomóż</span></a>
+  <a class="login js-app js-login" href="/app/" data-t="login">Zaloguj się</a>
+  <div class="langs" role="group" aria-label="Język / Мова / Language">
+    <a href="/" hreflang="pl" lang="pl" data-lang="pl" aria-current="page">PL</a>
+    <a href="/uk/" hreflang="uk" lang="uk" data-lang="uk">UK</a>
+    <a href="/en/" hreflang="en" lang="en" data-lang="en">EN</a>
+  </div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero">
+    <div>
+      <h1 data-t="h1">Zmierz pokój, ułóż panele i wyślij wycenę, zanim wyjdziesz od klienta.</h1>
+      <p class="lead" data-t="lead">Floorsio to aplikacja dla montażystów podłóg i drzwi. Rysujesz pomieszczenie w telefonie, a ona liczy paczki, odpad, listwy i robociznę – i składa z tego wycenę w PDF.</p>
+      <div class="cta">
+        <a class="btn main js-apk" href="/app/?instaluj=1"><span data-t="get">Zainstaluj na telefonie</span><small data-t="getInfo">bez pliku APK, aktualizuje się sama</small></a>
+        <a class="btn alt js-app" href="/app/" data-t="open">Otwórz w przeglądarce</a>
+      </div>
+      <p class="free" data-t="free">Za darmo. Bez karty, bez reklam, bez limitów.</p>
+      <a class="hero-donate js-donate" href="#" target="_blank" rel="noopener" hidden data-t="supHero">Oszczędza Ci czas? Wspomóż projekt</a>
+    </div>
+    <div class="floor" aria-hidden="true">
+      <svg class="planks" viewBox="0 0 500 400" preserveAspectRatio="none"></svg>
+      <span class="dim w">500</span>
+      <span class="dim h">400</span>
+      <div class="phone"><img class="js-shot" data-shot="home" src="/img/pl-home.webp" width="390" height="844" alt="Ekran główny aplikacji Floorsio" data-t-alt="altHome"></div>
+    </div>
+  </div>
+
+  <section class="film" id="film">
+    <div class="wrap">
+      <div>
+        <h2 data-t="filmH">Zobacz Floorsio w 32 sekundy</h2>
+        <p class="sub" data-t="filmP">Pomiar pokoju, ułożenie paneli, widok 3D, lista zakupów i wycena – tak wygląda jedna wizyta u klienta.</p>
+        <p class="film-note" data-t="filmNote">Film ma muzykę – włącz dźwięk.</p>
+      </div>
+      <div class="film-box">
+        <video class="js-film" controls playsinline preload="none" width="720" height="1280" poster="/film/Floorsio-web-pl.webp" src="/film/Floorsio-web-pl.mp4" data-l="pl"></video>
+        <button type="button" class="film-play js-film-play" aria-label="Odtwórz film" data-t-aria="filmPlay"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg></button>
+      </div>
+    </div>
+  </section>
+
+  <section id="jak">
+    <div class="wrap">
+      <h2 data-t="howH">Cała wizyta u klienta w jednym telefonie</h2>
+      <p class="sub" data-t="howSub">Bez kartki, kalkulatora i przepisywania wymiarów wieczorem.</p>
+      <ol class="steps">
+        <li class="step">
+          <div class="shot"><img class="js-shot" data-shot="plan" src="/img/pl-plan.webp" width="390" height="844" loading="lazy" alt="Plan pokoju z długościami ścian" data-t-alt="altPlan"></div>
+          <div><h3><span class="n">1</span><span data-t="s1h">Zmierz</span></h3>
+          <p data-t="s1p">Stuknij ścianę i wpisz długość albo pobierz ją z dalmierza laserowego przez Bluetooth. Dodaj drzwi, okna, rury i meble. Pokoje składasz w całe mieszkanie.</p></div>
+        </li>
+        <li class="step">
+          <div class="shot"><img class="js-shot" data-shot="floor" src="/img/pl-floor.webp" width="390" height="844" loading="lazy" alt="Ułożenie paneli i liczba paczek" data-t-alt="altFloor"></div>
+          <div><h3><span class="n">2</span><span data-t="s2h">Ułóż</span></h3>
+          <p data-t="s2p">Floorsio proponuje najlepsze ułożenie: kierunek, skrajne rzędy, liczbę paczek i odpad w procentach. Ekipa dostaje kartę montażu z planem cięć.</p></div>
+        </li>
+        <li class="step">
+          <div class="shot"><img class="js-shot" data-shot="3d" src="/img/pl-3d.webp" width="390" height="844" loading="lazy" alt="Mieszkanie w 3D" data-t-alt="alt3d"></div>
+          <div><h3><span class="n">3</span><span data-t="s3h">Pokaż</span></h3>
+          <p data-t="s3p">Klient ogląda swoje mieszkanie w 3D i na miejscu wybiera kolor podłogi. Łatwiej o decyzję, gdy widzi, jak to będzie wyglądać.</p></div>
+        </li>
+        <li class="step">
+          <div class="shot"><img class="js-shot" data-shot="quote" src="/img/pl-quote.webp" width="390" height="844" loading="lazy" alt="Podgląd wyceny" data-t-alt="altQuote"></div>
+          <div><h3><span class="n">4</span><span data-t="s4h">Policz i wyślij</span></h3>
+          <p data-t="s4p">Lista zakupów z podkładem, listwami i progami. Wycena z VAT 8% albo 23%, rabatem i dojazdem: najpierw podgląd, co i za ile, potem PDF albo SMS do klienta.</p></div>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="secret" id="prywatnosc">
+    <div class="wrap">
+      <div>
+        <h2 data-t="secH">Twoich klientów widzisz tylko Ty</h2>
+        <ul class="facts">
+          <li data-t-html="sec1"><b>Szyfrowanie w telefonie.</b> Zlecenia i dane klientów są szyfrowane Twoim hasłem, zanim opuszczą telefon. Na serwer trafia tylko szyfr – nie odczytamy go nawet my.</li>
+          <li data-t-html="sec2"><b>Kopia na Twoim Dysku Google.</b> Jednym przyciskiem zapisujesz wszystko na swoim koncie Google, a aplikacja przypomina o kopii.</li>
+          <li data-t-html="sec3"><b>Działa bez zasięgu.</b> W piwnicy czy na nowym osiedlu pracujesz normalnie, a zmiany wysyłają się, gdy wróci internet.</li>
+        </ul>
+      </div>
+      <div class="cipher" aria-hidden="true">
+        <div class="row"><b data-t="cKlient">Klient</b><span class="x">8f3a·Qk2v·Zp0e·M1xR</span></div>
+        <div class="row"><b data-t="cAdres">Adres</b><span class="x">u7Lw·c9Hd·0bVn·Te4s</span></div>
+        <div class="row"><b data-t="cTel">Telefon</b><span class="x">Yq1p·Ra8k·3mXz</span></div>
+        <div class="row"><b data-t="cWyc">Wycena</b><span class="x">Jd6t·w2Fo·Ls9c·eP5u·Hn0q</span></div>
+        <div class="row"><b data-t="cWid">Serwer widzi</b><span data-t="cWidV">tylko ten szyfr</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="wiecej">
+    <div class="wrap">
+      <h2 data-t="moreH">Reszta roboty też</h2>
+      <ul class="more">
+        <li><b data-t="m1h">Terminarz</b><span data-t="m1p">Pomiary i montaże w kalendarzu, z wpisem do kalendarza telefonu: adres, telefon klienta, metraż.</span></li>
+        <li><b data-t="m2h">Drzwi</b><span data-t="m2p">Pomiar otworów i gotowe zamówienie drzwi do hurtowni.</span></li>
+        <li><b data-t="m3h">Protokół odbioru</b><span data-t="m3p">Odbiór prac w PDF, wysłany klientowi od razu po montażu.</span></li>
+        <li><b data-t="m4h">Zdjęcia i notatki</b><span data-t="m4p">Zdjęcia przed i po przy zleceniu, notatki także dyktowane głosem.</span></li>
+        <li><b data-t="m5h">Telefon i komputer</b><span data-t="m5p">Te same zlecenia w telefonie i w przeglądarce na komputerze – na jednym koncie.</span></li>
+        <li><b data-t="m6h">Trzy języki</b><span data-t="m6p">Polski, ukraiński i angielski. Wycena dla klienta może być w innym języku niż aplikacja.</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="cena">
+    <div class="wrap">
+      <h2 data-t="priceH">Za darmo, ze wszystkim</h2>
+      <p class="sub" data-t="priceSub">Bez abonamentu, bez okresu próbnego i bez reklam.</p>
+      <div class="price">
+        <div class="plan"><div class="amount">0 zł</div><p data-t="freeP">Wszystkie funkcje od pierwszego dnia. Bez karty – wystarczy założyć konto.</p></div>
+        <ul class="included">
+          <li data-t="inc1">Bez limitu zleceń i pomieszczeń</li>
+          <li data-t="inc2">Telefon i komputer na jednym koncie</li>
+          <li data-t="inc3">Szyfrowanie i kopia na Dysk Google</li>
+          <li data-t="inc4">Nowe wersje za darmo</li>
+        </ul>
+        <div class="plan support js-donate-box" hidden>
+          <b class="support-h" data-t="supH">Wspomóż projekt</b>
+          <p data-t="supP">Floorsio to niezależny projekt, bez inwestorów i reklam. Jeśli oszczędza Ci czas, możesz dorzucić się dobrowolnie – na serwer i nowe funkcje.</p>
+          <a class="btn main js-donate" href="#" target="_blank" rel="noopener" data-t="supBtn">Postaw kawę</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="pytania">
+    <div class="wrap">
+      <h2 data-t="faqH">Pytania</h2>
+      <div class="faq">
+        <details><summary data-t="q1">Czy działa na iPhonie?</summary><p data-t="a1">Tak, w przeglądarce. Na iPhonie i na komputerze otwierasz Floorsio w Safari lub Chrome i logujesz się na to samo konto co w telefonie z Androidem. Stronę możesz dodać do ekranu głównego.</p></details>
+        <details><summary data-t="q2">Co, jeśli u klienta nie ma zasięgu?</summary><p data-t="a2">Floorsio działa bez internetu. Zmiany zapisują się w telefonie i wysyłają się same, gdy wróci zasięg. Internet jest potrzebny tylko przy pierwszym logowaniu.</p></details>
+        <details><summary data-t="q3">Czy ktoś zobaczy dane moich klientów?</summary><p data-t="a3">Nie. Dane są szyfrowane w telefonie Twoim hasłem i serwer przechowuje tylko szyfr. Zdjęcia w ogóle nie opuszczają telefonu.</p></details>
+        <details><summary data-t="q4">Co, jeśli zapomnę hasła?</summary><p data-t="a4">Przy zakładaniu konta dostajesz klucz odzyskiwania – zapisz go na kartce albo w menedżerze haseł. Z nim ustawisz nowe hasło i odczytasz wszystkie dane. Nie wysyłamy go e-mailem i nie mamy jego kopii, bo to on, tak jak hasło, otwiera szyfr.</p></details>
+        <details><summary data-t="q5">Czy Floorsio będzie płatne?</summary><p data-t="a5">Floorsio jest darmowe i utrzymuje się z dobrowolnych wpłat. Gdyby kiedyś coś miało się zmienić, uprzedzimy w aplikacji z dużym wyprzedzeniem. Twoje zlecenia zawsze zostają Twoje: w telefonie i w kopii na Dysku Google.</p></details>
+        <details><summary data-t="q7">Czy wersja w przeglądarce też szyfruje dane?</summary><p data-t="a7">Tak, tak samo jak aplikacja na Androida. Dane szyfruje przeglądarka Twoim hasłem, zanim cokolwiek wyśle, a serwer przechowuje tylko szyfr. Na cudzym komputerze po pracy wyloguj się – wtedy klucz znika też z tej przeglądarki.</p></details>
+        <details><summary data-t="q6">Jak usunąć konto?</summary><p data-t-html="a6">W aplikacji: Ustawienia, karta Konto, „Usuń konto”. Konto i zaszyfrowane dane znikają z serwera od razu. Szczegóły: <a href="/usun-konto.html">usuwanie konta</a>.</p></details>
+      </div>
+      <p class="guide-link"><a href="/poradnik.html" data-t="guideLink">Cały poradnik: krok po kroku od pomiaru do protokołu odbioru</a></p>
+    </div>
+  </section>
+
+  <section class="final">
+    <div class="wrap">
+      <h2 data-t="finalH">Następny pomiar zrób już w Floorsio</h2>
+      <div class="cta">
+        <a class="btn main js-apk" href="/app/?instaluj=1"><span data-t="get">Zainstaluj na telefonie</span><small data-t="getInfo">bez pliku APK, aktualizuje się sama</small></a>
+        <a class="btn alt js-app" href="/app/" data-t="open">Otwórz w przeglądarce</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 Floorsio</span>
+    <nav>
+      <a href="/regulamin.html" data-t="fTerms">Regulamin</a>
+      <a href="/prywatnosc.html" data-t="fPriv">Polityka prywatności</a>
+      <a href="/usun-konto.html" data-t="fDel">Usuwanie konta</a>
+      <a href="/poradnik.html" data-t="fGuide">Poradnik</a>
+      <a href="https://github.com/tomaszszremski95-ctrl/floorsio" rel="noopener" data-t="fCode">Kod źródłowy na GitHubie</a>
+    </nav>
+  </div>
+</footer>
+
+<dialog class="dlg" id="get-dlg" aria-labelledby="get-h">
+  <button type="button" class="dlg-x js-close" aria-label="Zamknij" data-t-aria="close">×</button>
+  <h2 id="get-h" data-t="dlH">Jak chcesz zainstalować Floorsio?</h2>
+  <div class="opt web">
+    <h3 data-t="optWebH">Polecane: prosto ze strony</h3>
+    <p data-t="optWebP">Ikona pojawi się na ekranie telefonu jak zwykła aplikacja: te same funkcje, to samo konto, a aktualizacje przychodzą same – bez pobierania pliku i bez ostrzeżeń telefonu.</p>
+    <ol class="js-steps-android">
+      <li data-t="optWeb1">Otwórz aplikację przyciskiem niżej, w Chrome.</li>
+      <li data-t="optWeb2">Dotknij „Zainstaluj”, a jeśli go nie ma: menu ⋮ → „Zainstaluj aplikację” albo „Dodaj do ekranu głównego”.</li>
+    </ol>
+    <ol class="js-steps-ios" hidden>
+      <li data-t="optIos1">Otwórz aplikację przyciskiem niżej, w Safari.</li>
+      <li data-t="optIos2">Dotknij Udostępnij (kwadrat ze strzałką), potem „Do ekranu początkowego”.</li>
+    </ol>
+    <a class="btn main js-install" href="/app/?instaluj=1" data-t="optWebBtn">Otwórz i zainstaluj ze strony</a>
+  </div>
+  <div class="opt js-opt-apk">
+    <h3 data-t="optApkH">Albo plik APK</h3>
+    <p data-t="optApkP">Klasyczna aplikacja na Androida z naszego serwera. Telefon zapyta, czy pozwolić przeglądarce instalować aplikacje, a każdą nową wersję trzeba zainstalować ręcznie.</p>
+    <a class="btn alt js-apk-file" href="/apk/"><span data-t="optApkBtn">Pobierz plik APK</span><small class="js-apk-info" data-t="apkinfo">plik APK</small></a>
+  </div>
+</dialog>
+
+<button type="button" class="fb-btn js-fb" aria-label="Zgłoś uwagę lub błąd" title="Zgłoś uwagę lub błąd" data-t-aria="fbOpen">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/><path d="M12 8v4M12 15.5v.01"/></svg>
+</button>
+<dialog class="dlg" id="fb-dlg" aria-labelledby="fb-h">
+  <button type="button" class="dlg-x js-close" aria-label="Zamknij" data-t-aria="close">×</button>
+  <h2 id="fb-h" data-t="fbH">Zgłoś uwagę</h2>
+  <form class="fb-form" novalidate>
+    <label><span data-t="fbText">Co poprawić albo co nie działa?</span><textarea name="text" maxlength="4000" required></textarea></label>
+    <label><span data-t="fbEmail">Twój e-mail – jeśli chcesz odpowiedź (nieobowiązkowo)</span><input name="email" type="email" autocomplete="email" maxlength="200"></label>
+    <div class="hp" aria-hidden="true"><label>Strona <input name="website" tabindex="-1" autocomplete="off"></label></div>
+    <p class="fb-note" data-t="fbNote">Zgłoszenie trafi do twórców Floorsio na adres contact@floorsio.pl.</p>
+    <p class="fb-msg" role="status"></p>
+    <button type="submit" class="btn main" data-t="fbSend">Wyślij</button>
+  </form>
+</dialog>
+
+<script>
+// Adres aplikacji z logowaniem (po przeprowadzce na nową domenę zmień tylko tę linię, np. 'https://floorsio.pl/app/').
+var APP = '/app/';
+// Link do Sklepu Google Play – gdy aplikacja tam będzie, wpisz go tutaj, a przycisk pobierania zmieni się sam.
+var PLAY_URL = '';
+
+var T = {
+  uk: {
+    title: 'Floorsio – калькулятор панелей і кошторис для монтажника підлоги',
+    desc: 'Безкоштовна програма для монтажників підлоги й дверей: виміряйте кімнату в телефоні, а Floorsio порахує упаковки панелей, відходи, плінтуси й роботу та складе кошторис у PDF.',
+    login: 'Увійти', goApp: 'Відкрити програму',
+    h1: 'Виміряйте кімнату, розкладіть панелі й надішліть кошторис, поки ви ще в клієнта.',
+    lead: 'Floorsio – програма для монтажників підлоги та дверей. Ви креслите приміщення в телефоні, а вона рахує упаковки, відходи, плінтуси й роботу – і складає з цього кошторис у PDF.',
+    get: 'Встановити на телефон', getInfo: 'без файлу APK, оновлюється сама', apkinfo: 'файл APK', open: 'Відкрити в браузері',
+    free: 'Безкоштовно. Без картки, без реклами, без обмежень.',
+    soonTag: 'Незабаром', soonText: 'Floorsio для Android з’явиться в Google Play.', soonLink: 'Уже зараз можна встановити звідси, безкоштовно',
+    filmH: 'Floorsio за 32 секунди', filmP: 'Замір кімнати, розкладка панелей, вигляд у 3D, список покупок і кошторис – так виглядає один візит до клієнта.', filmNote: 'У фільмі є музика – увімкніть звук.', filmPlay: 'Відтворити фільм',
+    howH: 'Увесь візит до клієнта в одному телефоні', howSub: 'Без папірця, калькулятора й переписування розмірів увечері.',
+    s1h: 'Виміряйте', s1p: 'Торкніться стіни й введіть довжину або візьміть її з лазерного далекоміра через Bluetooth. Додайте двері, вікна, труби й меблі. Кімнати складаються в цілу квартиру.',
+    s2h: 'Розкладіть', s2p: 'Floorsio пропонує найкраще укладання: напрямок, крайні ряди, кількість упаковок і відсоток відходів. Бригада отримує монтажну карту з планом різання.',
+    s3h: 'Покажіть', s3p: 'Клієнт бачить свою квартиру в 3D і на місці обирає колір підлоги. Рішення простіше, коли видно, як це виглядатиме.',
+    s4h: 'Порахуйте й надішліть', s4p: 'Список покупок із підкладкою, плінтусами й порогами. Кошторис із ПДВ 8% або 23%, знижкою й доїздом: спершу перегляд – що і за скільки, потім PDF або SMS клієнтові.',
+    secH: 'Ваших клієнтів бачите лише ви',
+    sec1: '<b>Шифрування в телефоні.</b> Замовлення й дані клієнтів шифруються вашим паролем ще до того, як залишать телефон. На сервер потрапляє лише шифр – його не прочитаємо навіть ми.',
+    sec2: '<b>Копія на вашому Google Диску.</b> Однією кнопкою зберігаєте все у своєму обліковому записі Google, а програма нагадує про копію.',
+    sec3: '<b>Працює без зв’язку.</b> У підвалі чи на новобудові працюєте як завжди, а зміни надсилаються, коли з’явиться інтернет.',
+    cKlient: 'Клієнт', cAdres: 'Адреса', cTel: 'Телефон', cWyc: 'Кошторис', cWid: 'Сервер бачить', cWidV: 'лише цей шифр',
+    moreH: 'І решта роботи теж',
+    m1h: 'Розклад', m1p: 'Заміри й монтажі в календарі, із записом у календар телефону: адреса, телефон клієнта, метраж.',
+    m2h: 'Двері', m2p: 'Замір прорізів і готове замовлення дверей на склад.',
+    m3h: 'Акт приймання', m3p: 'Приймання робіт у PDF, надіслане клієнтові одразу після монтажу.',
+    m4h: 'Фото й нотатки', m4p: 'Фото до і після при замовленні, нотатки також голосом.',
+    m5h: 'Телефон і комп’ютер', m5p: 'Ті самі замовлення в телефоні й у браузері на комп’ютері – в одному обліковому записі.',
+    m6h: 'Три мови', m6p: 'Польська, українська й англійська. Кошторис для клієнта може бути іншою мовою, ніж програма.',
+    priceH: 'Безкоштовно й з усім', priceSub: 'Без абонемента, без пробного періоду й без реклами.',
+    freeP: 'Усі функції з першого дня. Без картки – достатньо створити обліковий запис.',
+    supH: 'Підтримати проєкт', supP: 'Floorsio – незалежний проєкт, без інвесторів і реклами. Якщо програма заощаджує вам час, можете добровільно підтримати – на сервер і нові функції.', supBtn: 'Пригостити кавою', supTop: 'Підтримати', supHero: 'Заощаджує вам час? Підтримайте проєкт',
+    inc1: 'Без обмежень замовлень і приміщень', inc2: 'Телефон і комп’ютер в одному обліковому записі', inc3: 'Шифрування й копія на Google Диск', inc4: 'Нові версії безкоштовно',
+    faqH: 'Питання',
+    q1: 'Чи працює на iPhone?', a1: 'Так, у браузері. На iPhone і на комп’ютері відкриваєте Floorsio в Safari або Chrome і входите в той самий обліковий запис, що й на Android. Сторінку можна додати на головний екран.',
+    q2: 'А якщо в клієнта немає зв’язку?', a2: 'Floorsio працює без інтернету. Зміни зберігаються в телефоні й надсилаються самі, коли з’явиться зв’язок. Інтернет потрібен лише для першого входу.',
+    q3: 'Чи хтось побачить дані моїх клієнтів?', a3: 'Ні. Дані шифруються в телефоні вашим паролем, а сервер зберігає лише шифр. Фото взагалі не залишають телефон.',
+    q4: 'А якщо я забуду пароль?', a4: 'Під час створення облікового запису ви отримуєте ключ відновлення – запишіть його на папері або в менеджері паролів. З ним ви встановите новий пароль і прочитаєте всі дані. Ми не надсилаємо його електронною поштою й не маємо його копії, бо він, як і пароль, відкриває шифр.',
+    q5: 'Чи стане Floorsio платною?', a5: 'Floorsio безкоштовна й існує завдяки добровільним внескам. Якщо колись щось зміниться, ми завчасно попередимо в програмі. Ваші замовлення завжди залишаються вашими: у телефоні й у копії на Google Диску.',
+    q7: 'Чи версія в браузері теж шифрує дані?', a7: 'Так, так само, як програма для Android. Дані шифрує браузер вашим паролем, перш ніж щось надіслати, а сервер зберігає лише шифр. На чужому комп’ютері після роботи вийдіть з облікового запису – тоді ключ зникне й із цього браузера.',
+    q6: 'Як видалити обліковий запис?', a6: 'У програмі: Налаштування, картка «Обліковий запис», «Видалити обліковий запис». Обліковий запис і зашифровані дані одразу зникають із сервера. Докладніше: <a href="/usun-konto.html">видалення облікового запису</a> (польською).',
+    finalH: 'Наступний замір зробіть уже у Floorsio',
+    fGuide: 'Порадник', guideLink: 'Увесь порадник: крок за кроком від заміру до акта приймання', fTerms: 'Регламент (PL)', fPriv: 'Політика конфіденційності (PL)', fDel: 'Видалення облікового запису (PL)', fCode: 'Вихідний код на GitHub',
+    altHome: 'Головний екран програми Floorsio', altPlan: 'План кімнати з розмірами стін', altFloor: 'Укладання панелей і кількість упаковок', alt3d: 'Квартира в 3D', altQuote: 'Перегляд кошторису',
+    dlH: 'Як встановити Floorsio?', close: 'Закрити',
+    optApkH: 'Або файл APK', optApkP: 'Класична програма для Android з нашого сервера. Телефон запитає, чи дозволити браузеру встановлювати програми, а кожну нову версію треба встановити вручну.', optApkBtn: 'Завантажити файл APK',
+    optWebH: 'Рекомендуємо: просто зі сторінки', optWebP: 'Значок з’явиться на екрані телефону як звичайна програма: ті самі функції, той самий обліковий запис, а оновлення приходять самі – без завантаження файлу й попереджень телефону.',
+    optWeb1: 'Відкрийте програму кнопкою нижче, у Chrome.', optWeb2: 'Торкніться «Встановити», а якщо її немає: меню ⋮ → «Встановити застосунок» або «Додати на головний екран».',
+    optIos1: 'Відкрийте програму кнопкою нижче, у Safari.', optIos2: 'Торкніться «Поділитися» (квадрат зі стрілкою), потім «На початковий екран».', optWebBtn: 'Відкрити й встановити зі сторінки',
+    fbOpen: 'Повідомити про зауваження чи помилку', fbH: 'Повідомити про зауваження', fbText: 'Що покращити або що не працює?', fbEmail: 'Ваш e-mail – якщо хочете відповідь (необов’язково)',
+    fbNote: 'Повідомлення отримають автори Floorsio на адресу contact@floorsio.pl.', fbSend: 'Надіслати', fbShort: 'Напишіть, про що хочете повідомити.', fbBadMail: 'Неправильна адреса e-mail.',
+    fbLimit: 'Забагато повідомлень – спробуйте пізніше.', fbErr: 'Не вдалося надіслати. Перевірте інтернет і спробуйте ще раз.', fbOk: 'Дякуємо! Повідомлення надіслано.', fbSending: 'Надсилаю…'
+  },
+  en: {
+    title: 'Floorsio – flooring calculator and quotes for floor installers',
+    desc: 'A free app for floor and door installers: measure the room on your phone and Floorsio counts flooring packs, waste, skirting and labour, then builds a PDF quote.',
+    login: 'Sign in', goApp: 'Open the app',
+    h1: 'Measure the room, lay out the panels and send the quote before you leave the client.',
+    lead: 'Floorsio is an app for floor and door installers. You draw the room on your phone, and it counts packs, waste, skirting and labour – then turns it into a PDF quote.',
+    get: 'Install on your phone', getInfo: 'no APK file, updates itself', apkinfo: 'APK file', open: 'Open in the browser',
+    free: 'Free. No card, no ads, no limits.',
+    soonTag: 'Coming soon', soonText: 'Floorsio for Android is coming to Google Play.', soonLink: 'You can already install it from here, for free',
+    filmH: 'Floorsio in 32 seconds', filmP: 'Measuring a room, laying out the panels, a 3D view, the shopping list and the quote – this is what one client visit looks like.', filmNote: 'The video has music – turn the sound on.', filmPlay: 'Play the video',
+    howH: 'The whole client visit on one phone', howSub: 'No notepad, no calculator, no copying measurements out in the evening.',
+    s1h: 'Measure', s1p: 'Tap a wall and type its length, or take it from a laser distance meter over Bluetooth. Add doors, windows, pipes and furniture. Rooms join into a whole flat.',
+    s2h: 'Lay out', s2p: 'Floorsio suggests the best layout: direction, edge rows, number of packs and waste in percent. Your crew gets an installation sheet with the cutting plan.',
+    s3h: 'Show', s3p: 'The client sees their flat in 3D and picks the floor colour on the spot. Deciding is easier when they can see the result.',
+    s4h: 'Price it and send', s4p: 'A shopping list with underlay, skirting and thresholds. A quote with 8% or 23% VAT, discount and travel: first a preview of what costs how much, then a PDF or a text message to the client.',
+    secH: 'Only you can see your clients',
+    sec1: '<b>Encrypted on the phone.</b> Jobs and client details are encrypted with your password before they leave the phone. Only the ciphertext reaches the server – not even we can read it.',
+    sec2: '<b>A backup on your Google Drive.</b> One button saves everything to your own Google account, and the app reminds you to back up.',
+    sec3: '<b>Works without signal.</b> In a basement or on a new estate you work as usual, and changes are sent once you are back online.',
+    cKlient: 'Client', cAdres: 'Address', cTel: 'Phone', cWyc: 'Quote', cWid: 'Server sees', cWidV: 'only this ciphertext',
+    moreH: 'The rest of the job, too',
+    m1h: 'Schedule', m1p: 'Surveys and installations in a calendar, added to your phone calendar with the address, client phone and floor area.',
+    m2h: 'Doors', m2p: 'Measure door openings and get a ready order for the wholesaler.',
+    m3h: 'Handover report', m3p: 'A PDF sign-off of the work, sent to the client right after installation.',
+    m4h: 'Photos and notes', m4p: 'Before and after photos with the job, notes also by voice.',
+    m5h: 'Phone and computer', m5p: 'The same jobs on your phone and in the browser on your computer – one account.',
+    m6h: 'Three languages', m6p: 'Polish, Ukrainian and English. The client quote can be in a different language from the app.',
+    priceH: 'Free, with everything', priceSub: 'No subscription, no trial period and no ads.',
+    freeP: 'Every feature from day one. No card – just create an account.',
+    supH: 'Support the project', supP: 'Floorsio is an independent project with no investors and no ads. If it saves you time, you can chip in voluntarily – for the server and new features.', supBtn: 'Buy us a coffee', supTop: 'Support', supHero: 'Saves you time? Support the project',
+    inc1: 'Unlimited jobs and rooms', inc2: 'Phone and computer on one account', inc3: 'Encryption and Google Drive backup', inc4: 'New versions for free',
+    faqH: 'Questions',
+    q1: 'Does it work on an iPhone?', a1: 'Yes, in the browser. On an iPhone or a computer you open Floorsio in Safari or Chrome and sign in to the same account as on Android. You can add the page to your home screen.',
+    q2: 'What if there is no signal at the client’s?', a2: 'Floorsio works offline. Changes are saved on the phone and sent automatically once you are back online. You only need internet to sign in the first time.',
+    q3: 'Can anyone see my clients’ details?', a3: 'No. Data is encrypted on the phone with your password and the server stores only the ciphertext. Photos never leave the phone.',
+    q4: 'What if I forget my password?', a4: 'When you create your account you get a recovery key – write it down on paper or keep it in a password manager. With it you can set a new password and read all your data. We never email it and keep no copy, because, like your password, it unlocks the encryption.',
+    q5: 'Will Floorsio become paid?', a5: 'Floorsio is free and runs on voluntary support. If anything ever changes, we will tell you in the app well in advance. Your jobs always stay yours: on your phone and in your Google Drive backup.',
+    q7: 'Does the browser version encrypt data too?', a7: 'Yes, just like the Android app. Your browser encrypts the data with your password before sending anything, and the server stores only the ciphertext. On someone else’s computer, sign out when you are done – the key is then removed from that browser too.',
+    q6: 'How do I delete my account?', a6: 'In the app: Settings, Account card, “Delete account”. The account and its encrypted data are removed from the server immediately. Details: <a href="/usun-konto.html">account deletion</a> (in Polish).',
+    finalH: 'Do your next survey in Floorsio',
+    fGuide: 'Guide', guideLink: 'The full guide: step by step from measuring to the handover report', fTerms: 'Terms (PL)', fPriv: 'Privacy policy (PL)', fDel: 'Account deletion (PL)', fCode: 'Source code on GitHub',
+    altHome: 'Floorsio app home screen', altPlan: 'Room plan with wall lengths', altFloor: 'Panel layout and pack count', alt3d: 'The flat in 3D', altQuote: 'Quote preview',
+    dlH: 'How do you want to install Floorsio?', close: 'Close',
+    optApkH: 'Or the APK file', optApkP: 'The classic Android app from our server. Your phone will ask whether to let the browser install apps, and each new version has to be installed by hand.', optApkBtn: 'Download the APK file',
+    optWebH: 'Recommended: straight from the website', optWebP: 'Its icon appears on your home screen like a regular app: same features, same account, and updates arrive on their own – no file to download and no phone warnings.',
+    optWeb1: 'Open the app with the button below, in Chrome.', optWeb2: 'Tap “Install”, or if it is not there: menu ⋮ → “Install app” or “Add to Home screen”.',
+    optIos1: 'Open the app with the button below, in Safari.', optIos2: 'Tap Share (the square with an arrow), then “Add to Home Screen”.', optWebBtn: 'Open and install from the website',
+    fbOpen: 'Report an issue or suggestion', fbH: 'Send feedback', fbText: 'What should we improve, or what does not work?', fbEmail: 'Your email – if you want a reply (optional)',
+    fbNote: 'Your message goes to the Floorsio team at contact@floorsio.pl.', fbSend: 'Send', fbShort: 'Write what you want to report.', fbBadMail: 'That email address is not valid.',
+    fbLimit: 'Too many messages – try again later.', fbErr: 'Could not send. Check your connection and try again.', fbOk: 'Thank you! Your message was sent.', fbSending: 'Sending…'
+  }
+};
+// Strona ma trzy wersje językowe pod osobnymi adresami: / (polski), /uk/ i /en/. Wersje uk/en generuje build.mjs
+// z tego pliku i słownika T, więc tekst jest w HTML od razu (dla wyszukiwarek), a przełącznik języka to zwykłe linki.
+var LANG = T[document.documentElement.lang] ? document.documentElement.lang : 'pl';
+var PL = {};
+if (LANG === 'pl') {
+  document.querySelectorAll('[data-t]').forEach(function (el) { PL[el.dataset.t] = el.textContent; });
+  document.querySelectorAll('[data-t-html]').forEach(function (el) { PL[el.dataset.tHtml] = el.innerHTML; });
+}
+PL.title = document.title; PL.goApp = 'Otwórz aplikację';
+PL.fbShort = 'Napisz, co chcesz zgłosić.'; PL.fbBadMail = 'Niepoprawny adres e-mail.'; PL.fbLimit = 'Za dużo zgłoszeń – spróbuj za jakiś czas.';
+PL.fbErr = 'Nie udało się wysłać. Sprawdź internet i spróbuj jeszcze raz.'; PL.fbOk = 'Dziękujemy! Zgłoszenie wysłane.'; PL.fbSending = 'Wysyłam…';
+var D = LANG === 'pl' ? PL : T[LANG];
+// zalogowany na tym urządzeniu: w nagłówku „Otwórz aplikację” zamiast „Zaloguj się”
+try { if (localStorage.getItem('monter-auth')) document.querySelectorAll('.js-login').forEach(function (a) { a.dataset.t = 'goApp'; a.textContent = D.goApp; }); } catch (e) { /* brak */ }
+// zapamiętany język: wejście na / przeniesie potem od razu na wybraną wersję (skrypt w <head>)
+function saveLang(l) { try { localStorage.setItem('floorio-lang', l); } catch (e) { /* brak */ } }
+if (LANG !== 'pl') saveLang(LANG);
+document.querySelectorAll('.langs a').forEach(function (a) { a.addEventListener('click', function () { saveLang(a.dataset.lang); }); });
+
+var apk = null;
+function showApk() {
+  if (!apk) return;
+  var info = (LANG === 'pl' ? 'plik APK' : LANG === 'uk' ? 'файл APK' : 'APK file') + ', ' + (apk.size / 1048576).toFixed(1).replace('.', LANG === 'en' ? '.' : ',') + ' MB, ' + (LANG === 'en' ? 'version ' : LANG === 'uk' ? 'версія ' : 'wersja ') + apk.versionName;
+  document.querySelectorAll('.js-apk-info').forEach(function (el) { el.textContent = info; });
+}
+document.querySelectorAll('.js-film').forEach(function (v) {
+  var b = v.parentNode.querySelector('.js-film-play');
+  b.addEventListener('click', function () { v.play(); });
+  v.addEventListener('play', function () { b.hidden = true; });
+  v.addEventListener('ended', function () { b.hidden = false; });
+});
+document.querySelectorAll('.js-app').forEach(function (a) { a.href = APP; });
+if (PLAY_URL) document.querySelectorAll('.js-soon').forEach(function (el) { el.hidden = true; });
+if (PLAY_URL) document.querySelectorAll('.js-apk-file').forEach(function (a) { a.href = PLAY_URL; var i = a.querySelector('.js-apk-info'); if (i) i.remove(); });
+{
+  fetch('/apk/version.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) {
+    apk = v; if (!PLAY_URL) document.querySelectorAll('.js-apk-file').forEach(function (a) { a.href = new URL(v.url, location.origin).href; }); showApk();
+  }).catch(function () { /* zostaje link /apk/ */ });
+  var getDlg = document.getElementById('get-dlg');
+  var isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (isIOS) { getDlg.querySelector('.js-opt-apk').hidden = true; getDlg.querySelector('.js-steps-android').hidden = true; getDlg.querySelector('.js-steps-ios').hidden = false; }
+  document.querySelectorAll('.js-apk').forEach(function (a) {
+    a.addEventListener('click', function (e) { if (!getDlg.showModal) return; e.preventDefault(); getDlg.showModal(); });
+  });
+  getDlg.querySelector('.js-install').href = APP + '?instaluj=1';
+}
+document.querySelectorAll('dialog.dlg').forEach(function (d) {
+  d.querySelector('.js-close').addEventListener('click', function () { d.close(); });
+  d.addEventListener('click', function (e) { if (e.target === d) d.close(); }); // klik w tło zamyka
+});
+
+// zgłoszenie uwagi / błędu – trafia do skrzynki contact@floorsio.pl
+(function () {
+  var dlg = document.getElementById('fb-dlg'), form = dlg.querySelector('form'), msg = dlg.querySelector('.fb-msg'), btn = form.querySelector('button[type=submit]');
+  function tr(k) { var l = document.documentElement.lang; return (l === 'pl' ? PL : T[l] || PL)[k]; }
+  document.querySelector('.js-fb').addEventListener('click', function () { msg.textContent = ''; msg.className = 'fb-msg'; dlg.showModal(); form.text.focus(); });
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var text = form.text.value.trim(), email = form.email.value.trim();
+    msg.className = 'fb-msg bad';
+    if (text.length < 3) { msg.textContent = tr('fbShort'); form.text.focus(); return; }
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { msg.textContent = tr('fbBadMail'); form.email.focus(); return; }
+    btn.disabled = true; msg.className = 'fb-msg'; msg.textContent = tr('fbSending');
+    fetch('/api/feedback', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: text, email: email, where: 'www', page: location.pathname + location.hash, website: form.website.value }) })
+      .then(function (r) {
+        if (r.ok) { form.text.value = ''; msg.className = 'fb-msg'; msg.textContent = tr('fbOk'); setTimeout(function () { if (msg.textContent === tr('fbOk')) dlg.close(); }, 2500); return; }
+        msg.className = 'fb-msg bad'; msg.textContent = tr(r.status === 429 ? 'fbLimit' : r.status === 400 && email ? 'fbBadMail' : 'fbErr');
+      })
+      .catch(function () { msg.className = 'fb-msg bad'; msg.textContent = tr('fbErr'); })
+      .then(function () { btn.disabled = false; });
+  });
+})();
+// „Wspomóż projekt”: link ustawia administrator w panelu aplikacji; bez linku przycisków nie widać
+fetch('/api/status', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (s) {
+  if (!s.donateUrl || !/^https:\/\//.test(s.donateUrl)) return;
+  document.querySelectorAll('.js-donate').forEach(function (a) { a.href = s.donateUrl; a.hidden = false; });
+  document.querySelectorAll('.js-donate-box').forEach(function (b) { b.hidden = false; });
+}).catch(function () { /* bez przycisku */ });
+
+// podłoga w nagłówku: deski układane rząd po rzędzie, z przesunięciem łączeń jak przy prawdziwym montażu
+(function () {
+  var svg = document.querySelector('svg.planks'), NS = 'http://www.w3.org/2000/svg';
+  var W = 500, H = 400, ROW = 40, tones = ['#c9a074', '#bf9467', '#d2ab80', '#b98c5e', '#c69b6c', '#d7b38a'];
+  var seed = 7; function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
+  var bg = document.createElementNS(NS, 'rect');
+  bg.setAttribute('width', W); bg.setAttribute('height', H); bg.setAttribute('fill', '#2e2a26'); bg.setAttribute('rx', 6);
+  svg.appendChild(bg);
+  var prevJoints = [], i = 0, rows = H / ROW;
+  for (var r = 0; r < rows; r++) {
+    var x = r === 0 ? 0 : -(40 + Math.floor(rnd() * 120)), joints = [];
+    while (x < W) {
+      var len = 150 + Math.floor(rnd() * 110), end = x + len;
+      // łączenia co najmniej 40 cm od łączeń w poprzednim rzędzie
+      for (var k = 0; k < prevJoints.length; k++) if (Math.abs(prevJoints[k] - end) < 40) end += 45;
+      var x0 = Math.max(0, x), x1 = Math.min(W, end);
+      if (x1 - x0 > 2) {
+        var p = document.createElementNS(NS, 'rect');
+        p.setAttribute('x', x0 + 1); p.setAttribute('y', H - (r + 1) * ROW + 1);
+        p.setAttribute('width', x1 - x0 - 2); p.setAttribute('height', ROW - 2); p.setAttribute('rx', 2);
+        p.setAttribute('fill', tones[Math.floor(rnd() * tones.length)]);
+        p.setAttribute('class', 'plank');
+        p.style.animationDelay = (r * 0.13 + (x0 / W) * 0.1).toFixed(2) + 's';
+        svg.appendChild(p); i++;
+      }
+      if (end < W) joints.push(end);
+      x = end;
+    }
+    prevJoints = joints;
+  }
+  var edge = document.createElementNS(NS, 'rect');
+  edge.setAttribute('width', W); edge.setAttribute('height', H); edge.setAttribute('fill', 'none'); edge.setAttribute('stroke', '#e0742b'); edge.setAttribute('stroke-width', 3); edge.setAttribute('rx', 6);
+  svg.appendChild(edge);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,74 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'pl.monter.podlogi'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'pl.monter.podlogi'
+        minSdk 26
+        targetSdk 36
+        versionCode 22
+        versionName '2.19'
+    }
+
+    // Dwie wersje: â€ždirectâ€ť â€“ plik APK ze strony (sama siÄ™ aktualizuje, podpis jak dotÄ…d),
+    // â€žplayâ€ť â€“ do Sklepu Google Play (aktualizuje jÄ… sklep, podpis kluczem z android/keystore.properties).
+    flavorDimensions 'store'
+    def ksFile = rootProject.file('keystore.properties')
+    // klucz przesyłania trzymany poza projektem: %USERPROFILE%\floorsio-klucz (plik .jks obok keystore.properties)
+    if (!ksFile.exists()) ksFile = new File(System.getProperty('user.home'), 'floorsio-klucz/keystore.properties')
+    signingConfigs {
+        if (ksFile.exists()) {
+            def ks = new Properties()
+            ksFile.withInputStream { ks.load(it) }
+            upload {
+                storeFile new File(ksFile.parentFile, ks['storeFile'])
+                storePassword ks['storePassword']
+                keyAlias ks['keyAlias']
+                keyPassword ks['keyPassword']
+            }
+        }
+    }
+
+    productFlavors {
+        direct {
+            dimension 'store'
+            // plik APK ze strony: podpis kluczem debug jak w poprzednich wersjach (aktualizacje instalujÄ… siÄ™ na stare)
+            signingConfig signingConfigs.debug
+        }
+        play {
+            dimension 'store'
+            applicationId 'pl.floorsio.app'
+            // Sklep Play ma własną numerację (22–24 już zużyte w Konsoli Play, 25 = 2FA + okno aktualizacji, 26 = zapamiętane urządzenie 30 dni). Każdy nowy AAB = ten numer + 1.
+            // Nie podbijaj w tym celu versionCode w defaultConfig – z niego build.mjs pisze version.json dla APK ze strony.
+            versionCode 26
+            // bez keystore.properties powstaje niepodpisany AAB (sklep go nie przyjmie)
+            if (ksFile.exists()) signingConfig signingConfigs.upload
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+
+    buildFeatures { buildConfig true }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    androidResources {
+        noCompress 'js', 'css', 'html'
+    }
+}
+
+dependencies {
+    // tylko wersja ze Sklepu Play: okno „Dostępna aktualizacja” (Google Play In-App Updates)
+    playImplementation 'com.google.android.play:app-update:2.1.0'
+}

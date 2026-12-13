@@ -1,0 +1,58 @@
+Błąd serwera.
+Błędne dane oferty.
+Błędne dane.
+Błędny JSON
+Brak informacji o wersji.
+Brak zlecenia.
+Dane zmieniły się na innym urządzeniu.
+Hasło jest za długie.
+Hasło musi mieć co najmniej 8 znaków.
+Konto jest zablokowane – skontaktuj się z administratorem.
+Login: 3–60 znaków – litery, cyfry, kropka, myślnik, @ (np. adres e-mail).
+Musi zostać przynajmniej jeden administrator.
+Najpierw trzeba założyć konto administratora – podaj poprawny kod z serwera.
+Nie ma takiego linku.
+Nie ma takiego użytkownika.
+Nie możesz usunąć własnego konta.
+Nie możesz zablokować samego siebie.
+Nieznany adres API.
+Nowe hasło musi mieć co najmniej 8 znaków.
+Obecne hasło jest niepoprawne.
+Oferta jest za duża.
+Rejestracja jest wyłączona – poproś administratora o konto.
+Taki login jest już zajęty.
+Tylko dla administratora.
+Za duże dane
+Za dużo nieudanych prób – odczekaj 15 minut.
+Za dużo prób – odczekaj 15 minut.
+Za dużo prób – odczekaj chwilę.
+Za dużo prób – spróbuj za godzinę.
+Za dużo zapisów – spróbuj za chwilę.
+Zaloguj się ponownie.
+Zaproszenie jest nieważne albo zostało już użyte – poproś o nowe.
+Zaproszenie jest nieważne albo zostało już użyte.
+Zły login lub hasło.
+Ten telefon nie ma Bluetooth
+Włącz Bluetooth w telefonie i spróbuj ponownie
+Bez zgody na „Urządzenia w pobliżu” aplikacja nie połączy się z dalmierzem (Ustawienia → Aplikacje → Floorsio → Uprawnienia)
+Bluetooth jest wyłączony
+Bluetooth niedostępny
+Nie udało się wyszukać urządzeń (kod {0})
+Nieprawidłowy adres urządzenia
+Dalmierz nie odpowiada – włącz w nim Bluetooth i podejdź bliżej
+Nie udało się połączyć z dalmierzem
+To urządzenie nie wysyła pomiarów – obsługiwane są Leica DISTO i Bosch GLM/PLR z Bluetooth. Inne dalmierze: tryb klawiatury.
+lewe
+prawe
+Zaktualizuj aplikację – nowa wersja szyfruje dane w telefonie.
+Hasło jest niepoprawne.
+Jesteś jedynym administratorem serwera – najpierw nadaj komuś uprawnienia administratora.
+Minął czas na dodanie konta do aplikacji – zacznij od nowa.
+Weryfikacja dwuetapowa jest już włączona.
+Weryfikacja dwuetapowa nie jest włączona.
+Zły kod. Sprawdź, czy zegar w telefonie jest ustawiony automatycznie, i wpisz aktualny kod.
+Zły kod. Wpisz aktualny kod z aplikacji albo kod zapasowy.
+Zły login lub klucz odzyskiwania.
+Błędne dane klucza odzyskiwania.
+To konto ma weryfikację dwuetapową. Zaktualizuj aplikację albo zaloguj się w przeglądarce: floorsio.pl/app
+Zły klucz odzyskiwania.

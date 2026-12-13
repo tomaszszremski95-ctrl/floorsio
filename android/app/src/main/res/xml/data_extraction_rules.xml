@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+: kopia w chmurze Google bez zdjęć i pamięci podręcznej WebView (limit 25 MB);
+     przeniesienie na nowy telefon (kabel / Wi-Fi) – wszystko, razem ze zdjęciami. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="app_webview/Default/IndexedDB/" />
+        <exclude domain="root" path="app_webview/Default/Service Worker/" />
+        <exclude domain="root" path="app_webview/Default/Code Cache/" />
+        <exclude domain="root" path="app_webview/Default/GPUCache/" />
+        <exclude domain="root" path="app_webview/Default/blob_storage/" />
+    </cloud-backup>
+</data-extraction-rules>

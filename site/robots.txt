@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /app/
+Disallow: /admin/
+Disallow: /api/
+Disallow: /apk/
+
+Sitemap: https://floorsio.pl/sitemap.xml

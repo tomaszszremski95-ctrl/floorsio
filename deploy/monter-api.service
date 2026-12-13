@@ -1,0 +1,22 @@
+[Unit]
+Description=Monter Podlog - serwer kont (rejestracja, logowanie, dane)
+After=network.target
+
+[Service]
+User=monter
+Group=monter
+Environment=MONTER_DATA=/var/lib/monter
+Environment=MONTER_PORT=3077
+Environment=MONTER_WEB=/var/www/monter
+ExecStart=__NODE__ /opt/monter/monter-api.mjs
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+# /var/lib/floorsio-mail: hasła skrzynek poczty floorsio.pl dla Dovecota (ustawiane w panelu); '-' = gdy brak katalogu, usługa i tak startuje
+ReadWritePaths=/var/lib/monter -/var/lib/floorsio-mail
+
+[Install]
+WantedBy=multi-user.target

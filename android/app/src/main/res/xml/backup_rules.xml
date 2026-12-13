@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 8–11: automatyczna kopia na koncie Google użytkownika – bez zdjęć i pamięci podręcznej WebView (limit 25 MB). -->
+<full-backup-content>
+    <exclude domain="root" path="app_webview/Default/IndexedDB/" />
+    <exclude domain="root" path="app_webview/Default/Service Worker/" />
+    <exclude domain="root" path="app_webview/Default/Code Cache/" />
+    <exclude domain="root" path="app_webview/Default/GPUCache/" />
+    <exclude domain="root" path="app_webview/Default/blob_storage/" />
+</full-backup-content>

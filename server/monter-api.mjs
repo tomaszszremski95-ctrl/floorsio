@@ -1,0 +1,1382 @@
+// Floorsio – serwer kont (rejestracja, logowanie, zaszyfrowane dane każdego użytkownika, panel admina).
+// Prywatność: aplikacja szyfruje dane w telefonie (AES-256-GCM) kluczem z hasła, którego serwer nie zna.
+// Serwer przechowuje tylko szyfr + liczby do statystyk (zlecenia, m²) – bez nazwisk, adresów i danych klientów.
+// Zamiast hasła dostaje „klucz logowania” wyliczony z hasła w telefonie (z niego nie da się odtworzyć klucza szyfrującego).
+// Bez zewnętrznych bibliotek, Node 18+. Dane w plikach JSON w katalogu MONTER_DATA.
+//   MONTER_DATA=/var/lib/monter MONTER_PORT=3077 node monter-api.mjs
+//   (lokalnie z plikami aplikacji:) node monter-api.mjs --static www
+import { createServer } from 'node:http';
+import { randomBytes, scrypt as scryptCb, createHash, createHmac, timingSafeEqual, generateKeyPairSync, createPrivateKey, createPublicKey, sign as cryptoSign } from 'node:crypto';
+import { connect as netConnect, isIP } from 'node:net';
+import { connect as tlsConnect } from 'node:tls';
+import { promises as dnsPromises } from 'node:dns';
+import fs, { readFileSync, writeFileSync, renameSync, mkdirSync, existsSync, unlinkSync, chmodSync, statSync, rmSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { loadavg, cpus as osCpus, totalmem, freemem, uptime as osUptime } from 'node:os';
+import { join, extname, normalize, resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { Imap, ImapError, imapPool, folderRole, parseMessage, headerSummary, parseAddrs, buildMessage, fmtAddr, sha512crypt, mailLayout, replyMail, stripInternal, verifyMail, verifyPage, mailLang } from './mailbox.mjs';
+
+const scrypt = promisify(scryptCb);
+const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : null; };
+const DATA = resolve(process.env.MONTER_DATA || arg('--data') || './data');
+const PORT = +(process.env.MONTER_PORT || arg('--port') || 3077);
+const HOST = process.env.MONTER_HOST || '127.0.0.1';
+const STATIC = arg('--static') ? resolve(arg('--static')) : null;
+const ORIGINS = new Set(['https://appassets.androidplatform.net', 'https://floorsio.pl', 'https://monter.vault3r.pl', ...(process.env.MONTER_ORIGINS || '').split(',').filter(Boolean)]);
+const WEB = resolve(process.env.MONTER_WEB || STATIC || '/var/www/monter'); // pliki strony (tu: apk/version.json)
+const SESSION_DAYS = 120;
+const INVITE_DAYS = 7;
+const MAX_BODY = 30 * 1024 * 1024;
+
+mkdirSync(join(DATA, 'states'), { recursive: true });
+// dawne linki dla klienta (oferty z danymi klientów) – funkcja usunięta, pliki kasujemy
+rmSync(join(DATA, 'shares'), { recursive: true, force: true });
+rmSync(join(DATA, 'shares.json'), { force: true });
+
+// ---------- pliki ----------
+const fpath = (n) => join(DATA, n);
+function readJSON(n, def) { try { return JSON.parse(readFileSync(fpath(n), 'utf8')); } catch { return def; } }
+function writeJSON(n, v, mode = undefined) { const p = fpath(n), t = `${p}.${process.pid}.tmp`; writeFileSync(t, JSON.stringify(v), mode ? { mode } : undefined); renameSync(t, p); }
+const STARTED = new Date().toISOString();
+
+const db = {
+  users: readJSON('users.json', []),
+  sessions: readJSON('sessions.json', {}),
+  settings: { registrationOpen: true, ...readJSON('settings.json', {}) },
+  invites: readJSON('invites.json', {}), // sha(token) -> { id, name, role, created, exp, by }
+  activity: readJSON('activity.json', {}), // 'RRRR-MM-DD' -> [uid]
+  events: readJSON('events.json', []), // dziennik zdarzeń dla administratora (bez haseł, kluczy i danych klientów)
+  feedback: readJSON('feedback.json', []), // zgłoszenia uwag i błędów (z aplikacji i ze strony)
+  errors: readJSON('errors.json', []), // błędy aplikacji zgłoszone automatycznie (zgrupowane)
+};
+// ---------- dziennik zdarzeń ----------
+// Zapisujemy: kto (login), co, kiedy, kto z adminów to zrobił, adres IP bez ostatniej części (np. 83.21.4.x).
+const MAX_EVENTS = 3000;
+let evT = null;
+const saveEvents = (now = false) => { clearTimeout(evT); if (now) writeJSON('events.json', db.events); else evT = setTimeout(() => writeJSON('events.json', db.events), 1500); };
+const maskIp = (ip) => {
+  const s = String(ip || '').replace(/^::ffff:/, '');
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(s)) return s.replace(/\.\d+$/, '.x');
+  if (s.includes(':')) return `${s.split(':').slice(0, 3).join(':')}:…`;
+  return '';
+};
+function logEvent(type, { u = null, by = null, ip = null, info = '' } = {}) {
+  db.events.push({ t: new Date().toISOString(), type, uid: u?.id || null, login: u?.login || null, by: by && by !== u ? by.login : null, ip: ip ? maskIp(ip) : null, info: String(info || '').slice(0, 300) });
+  if (db.events.length > MAX_EVENTS) db.events.splice(0, db.events.length - MAX_EVENTS);
+  saveEvents();
+}
+// przy zatrzymaniu serwera zapisujemy od razu to, co czeka na zapis
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { saveEvents(true); writeJSON('activity.json', db.activity); saveSessions(true); saveMetrics(); } catch { /* */ } process.exit(0); });
+const saveUsers = () => writeJSON('users.json', db.users);
+const saveInvites = () => writeJSON('invites.json', db.invites);
+let actT = null;
+const saveActivity = () => { clearTimeout(actT); actT = setTimeout(() => writeJSON('activity.json', db.activity), 3000); };
+function markActive(uid) {
+  const d = new Date().toISOString().slice(0, 10);
+  const a = db.activity[d] || (db.activity[d] = []);
+  if (a.includes(uid)) return;
+  a.push(uid);
+  const keep = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
+  for (const k of Object.keys(db.activity)) if (k < keep) delete db.activity[k];
+  saveActivity();
+}
+let sessT = null;
+const saveSessions = (now = false) => { clearTimeout(sessT); if (now) writeJSON('sessions.json', db.sessions); else sessT = setTimeout(() => writeJSON('sessions.json', db.sessions), 2000); };
+const saveSettings = () => writeJSON('settings.json', db.settings);
+const stateFile = (uid) => `states/${uid.replace(/[^a-z0-9]/gi, '')}.json`;
+const getState = (uid) => readJSON(stateFile(uid), { rev: 0, updated: null, data: null });
+const putState = (uid, data) => { const cur = getState(uid); const s = { rev: cur.rev + 1, updated: new Date().toISOString(), data }; writeJSON(stateFile(uid), s); return s; };
+
+// Kod do założenia pierwszego konta administratora (jednorazowy; plik czyta tylko właściciel serwera).
+const REG_DAY_DEFAULT = 50;
+const regDayMax = () => (Number.isInteger(db.settings.regDayMax) ? db.settings.regDayMax : REG_DAY_DEFAULT);
+const hasAdmin = () => db.users.some((u) => u.role === 'admin' && !u.blocked);
+const CODE_FILE = fpath('setup-code.txt');
+function ensureSetupCode() {
+  if (hasAdmin()) { if (existsSync(CODE_FILE)) unlinkSync(CODE_FILE); return; }
+  if (!existsSync(CODE_FILE)) {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    const code = [...randomBytes(10)].map((b) => alphabet[b % alphabet.length]).join('');
+    writeFileSync(CODE_FILE, `${code}\n`);
+    try { chmodSync(CODE_FILE, 0o600); } catch { /* Windows */ }
+  }
+  console.log(`Brak administratora – kod do założenia konta admina jest w pliku ${CODE_FILE}`);
+}
+ensureSetupCode();
+
+// ---------- hasła i sesje ----------
+async function hashPw(pw, salt = randomBytes(16).toString('base64')) {
+  const key = await scrypt(pw.normalize('NFKC'), salt, 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
+  return { salt, hash: key.toString('base64') };
+}
+async function checkPw(u, pw) {
+  const { hash } = await hashPw(pw, u.salt);
+  const a = Buffer.from(hash, 'base64'), b = Buffer.from(u.hash, 'base64');
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+const sha = (t) => createHash('sha256').update(t).digest('base64url');
+function newSession(u, req, days = SESSION_DAYS) {
+  const token = randomBytes(32).toString('base64url');
+  const now = Date.now();
+  db.sessions[sha(token)] = { uid: u.id, created: now, exp: now + days * 864e5, seen: now, ua: String(req.headers['user-agent'] || '').slice(0, 120) };
+  for (const [k, s] of Object.entries(db.sessions)) if (s.exp < now) delete db.sessions[k];
+  saveSessions(true);
+  return token;
+}
+/** Wylogowanie urządzeń; razem z nim przestają działać zapamiętane urządzenia 2FA (np. zgubiony telefon, zmiana hasła). */
+const killSessions = (uid, except = null) => {
+  for (const [k, s] of Object.entries(db.sessions)) if (s.uid === uid && k !== except) delete db.sessions[k];
+  saveSessions(true);
+  const u = db.users.find((x) => x.id === uid);
+  if (u?.totp?.trusted?.length) { u.totp.trusted = []; saveUsers(); }
+};
+// ---------- zapamiętane urządzenie (2FA) ----------
+// Po haśle i kodzie można zaznaczyć „nie pytaj o kod na tym urządzeniu przez 30 dni”. Urządzenie dostaje losowy klucz,
+// serwer trzyma tylko jego skrót i datę ważności (w u.totp – znika razem z wyłączeniem 2FA). Hasło jest potrzebne zawsze.
+const TRUST_DAYS = 30, TRUST_MAX = 10;
+function newTrust(u, req) {
+  const token = randomBytes(32).toString('base64url'), now = Date.now();
+  const list = (u.totp.trusted || []).filter((x) => x.exp > now).slice(-(TRUST_MAX - 1));
+  list.push({ h: sha(token), exp: now + TRUST_DAYS * 864e5, ua: String(req.headers['user-agent'] || '').slice(0, 120) });
+  u.totp.trusted = list; saveUsers();
+  return token;
+}
+const trustOk = (u, token) => typeof token === 'string' && token.length >= 40 && token.length <= 60 && !!u.totp?.trusted?.some((x) => x.exp > Date.now() && x.h === sha(token));
+
+// ---------- weryfikacja dwuetapowa (2FA) ----------
+// Kody z aplikacji uwierzytelniającej (TOTP, RFC 6238: HMAC-SHA1, 6 cyfr, 30 s) + 8 jednorazowych kodów zapasowych.
+// Wyłączyć może tylko właściciel (hasło + kod, albo hasło + klucz odzyskiwania). Administrator nie ma takiej możliwości –
+// nikt nie wyłudzi zdjęcia 2FA, pisząc do administratora.
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+function b32enc(buf) {
+  let bits = 0, val = 0, out = '';
+  for (const b of buf) { val = ((val << 8) | b) & 0xffffff; bits += 8; while (bits >= 5) { out += B32[(val >>> (bits - 5)) & 31]; bits -= 5; } }
+  if (bits) out += B32[(val << (5 - bits)) & 31];
+  return out;
+}
+function b32dec(s) {
+  let bits = 0, val = 0; const out = [];
+  for (const c of String(s).toUpperCase()) { const i = B32.indexOf(c); if (i < 0) continue; val = ((val << 5) | i) & 0xffff; bits += 5; if (bits >= 8) { out.push((val >>> (bits - 8)) & 255); bits -= 8; } }
+  return Buffer.from(out);
+}
+function hotp(secret, counter) {
+  const msg = Buffer.alloc(8); msg.writeBigUInt64BE(BigInt(counter));
+  const h = createHmac('sha1', b32dec(secret)).update(msg).digest();
+  const o = h[h.length - 1] & 15;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0');
+}
+const TOTP_STEP = 30e3;
+const totpStep = () => Math.floor(Date.now() / TOTP_STEP);
+const eqStr = (a, b) => { const x = Buffer.from(String(a)), y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
+/** Kod z aplikacji: bieżący krok ±1 (zegar telefonu może się spieszyć). Zwraca krok albo 0. Kodu już użytego nie przyjmujemy drugi raz. */
+function totpMatch(secret, code, after = 0) {
+  const now = totpStep();
+  for (const s of [now, now - 1, now + 1]) if (s > after && eqStr(hotp(secret, s), code)) return s;
+  return 0;
+}
+const BACKUP_ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const normBackup = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const newBackupCodes = () => Array.from({ length: 8 }, () => { const s = [...randomBytes(8)].map((b) => BACKUP_ABC[b % BACKUP_ABC.length]).join(''); return `${s.slice(0, 4)}-${s.slice(4)}`; });
+/** Sprawdza kod 2FA konta: z aplikacji ('totp') albo zapasowy ('backup' – zużyty, znika z listy). '' – zły kod. */
+function check2fa(u, code) {
+  const c = String(code || '').replace(/\s/g, '');
+  if (/^\d{6}$/.test(c)) {
+    const s = totpMatch(u.totp.secret, c, u.totp.last || 0);
+    if (s) { u.totp.last = s; saveUsers(); return 'totp'; }
+    return '';
+  }
+  const b = normBackup(c);
+  if (b.length === 8) {
+    const hsh = sha(`backup:${u.id}:${b}`);
+    const i = (u.totp.backup || []).findIndex((x) => eqStr(x, hsh));
+    if (i >= 0) { u.totp.backup.splice(i, 1); saveUsers(); return 'backup'; }
+  }
+  return '';
+}
+const backupHashes = (u, codes) => codes.map((c) => sha(`backup:${u.id}:${normBackup(c)}`));
+/** Klucz odzyskiwania (32 znaki z kartki) – sprawdzenie skrótu. */
+async function checkRecovery(u, recAuth) {
+  if (!u?.recovery?.hash || !AUTH_RE.test(String(recAuth || ''))) { await hashPw('x'); return false; }
+  const { hash } = await hashPw(recAuth, u.recovery.salt);
+  const a = Buffer.from(hash, 'base64'), c = Buffer.from(u.recovery.hash, 'base64');
+  return a.length === c.length && timingSafeEqual(a, c);
+}
+
+// ---------- limity prób ----------
+const hits = new Map();
+function limited(key, max, windowMs) {
+  const now = Date.now(); const h = hits.get(key);
+  if (!h || h.reset < now) { hits.set(key, { n: 1, reset: now + windowMs }); return false; }
+  h.n++; return h.n > max;
+}
+setInterval(() => { const now = Date.now(); for (const [k, h] of hits) if (h.reset < now) hits.delete(k); }, 600e3).unref();
+/** Konta, które przez 3 dni nie potwierdziły adresu (tylko przy włączonym potwierdzaniu), znikają razem z danymi. */
+function purgePending() {
+  const now = Date.now();
+  const old = db.users.filter((u) => isPending(u) && now - Date.parse(u.created) > PENDING_TTL);
+  if (!old.length) return;
+  db.users = db.users.filter((u) => !old.includes(u)); saveUsers();
+  for (const u of old) {
+    killSessions(u.id);
+    try { unlinkSync(fpath(stateFile(u.id))); } catch { /* brak danych */ }
+    for (const a of Object.values(db.activity)) { const i = a.indexOf(u.id); if (i >= 0) a.splice(i, 1); }
+    logEvent('user_delete', { u, info: 'niepotwierdzony e-mail – 3 dni' });
+  }
+  saveActivity();
+}
+setTimeout(() => { try { purgePending(); } catch (e) { console.error('sprzątanie kont:', e.message); } }, 30e3).unref();
+setInterval(() => { try { purgePending(); } catch (e) { console.error('sprzątanie kont:', e.message); } }, 3600e3).unref();
+
+// ---------- pomocnicze ----------
+const pub = (u) => ({ id: u.id, login: u.login, name: u.name || '', role: u.role, blocked: !!u.blocked, created: u.created, lastSeen: u.lastSeen || null,
+  email: u.email || '', emailVerified: !!u.emailVerified, recovery: !!u.recovery?.wrapped, pending: isPending(u),
+  twofa: !!u.totp, backupLeft: u.totp ? (u.totp.backup || []).length : 0, trusted: u.totp ? (u.totp.trusted || []).filter((x) => x.exp > Date.now()).length : 0 });
+/** Konto założone przy włączonym potwierdzaniu e-mailem i jeszcze niepotwierdzone: zlecenia nie trafiają na serwer, po 3 dniach konto znika. */
+const isPending = (u) => !!(u.pending && !u.emailVerified && db.settings.requireEmail);
+const PENDING_TTL = 3 * 864e5;
+/** Zaszyfrowany (w telefonie) klucz danych do klucza odzyskiwania – serwer go nie odczyta. */
+const validWrapped = (w) => !!w && w.v === 1 && typeof w.kid === 'string' && w.kid.length <= 20 && typeof w.iv === 'string' && w.iv.length === 16 && typeof w.ct === 'string' && w.ct.length < 400 && B64_RE.test(w.iv) && B64_RE.test(w.ct);
+const cleanWrapped = (w) => ({ v: 1, kid: w.kid, z: w.z ? 1 : 0, iv: w.iv, ct: w.ct });
+const EMAIL_RE = /^[^\s@<>()",;:]{1,64}@[a-z0-9.-]{1,180}\.[a-z]{2,24}$/i;
+
+// ---------- e-mail (potwierdzenie konta) ----------
+// Wysyłka bezpośrednio z tego serwera (bez zewnętrznych usług): SMTP do serwera odbiorcy + podpis DKIM.
+// Włącza administrator w panelu, po dodaniu rekordów DNS (SPF, DKIM, DMARC) – patrz /admin/mail.
+const MAIL_DOMAIN = process.env.MONTER_MAIL_DOMAIN || 'floorsio.pl';
+const MAIL_FROM = `noreply@${MAIL_DOMAIN}`;
+const SITE_URL = process.env.MONTER_SITE || `https://${MAIL_DOMAIN}`;
+const DKIM_SELECTOR = process.env.MONTER_DKIM_SELECTOR || 'floorsio';
+// poczta domeny jest na tym serwerze (Postfix + Dovecot) – SPF wpuszcza tylko ten serwer; MONTER_SPF_EXTRA dla innych nadawców
+const SPF_EXTRA = process.env.MONTER_SPF_EXTRA ?? '';
+const DKIM_FILE = fpath('dkim-private.pem');
+let dkim = null;
+function dkimKey() {
+  if (dkim) return dkim;
+  if (!existsSync(DKIM_FILE)) {
+    const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+    writeFileSync(DKIM_FILE, privateKey.export({ type: 'pkcs8', format: 'pem' }));
+    try { chmodSync(DKIM_FILE, 0o600); } catch { /* Windows */ }
+  }
+  const priv = createPrivateKey(readFileSync(DKIM_FILE));
+  const pubDer = createPublicKey(priv).export({ type: 'spki', format: 'der' }).toString('base64');
+  dkim = { priv, pub: pubDer };
+  return dkim;
+}
+function mailDns() {
+  const ip = process.env.MONTER_MAIL_IP || '62.83.135.51';
+  return [
+    { name: MAIL_DOMAIN, type: 'MX', value: `10 ${MAIL_DOMAIN}.`, note: 'jedyny rekord MX – usuń rekordy mx1/mx2/mx3.mail.ovh.net' },
+    { name: MAIL_DOMAIN, type: 'TXT', value: `v=spf1 ${SPF_EXTRA ? `${SPF_EXTRA} ` : ''}ip4:${ip} -all`, note: 'zamiast obecnego rekordu v=spf1 (może być tylko jeden)' },
+    { name: `${DKIM_SELECTOR}._domainkey.${MAIL_DOMAIN}`, type: 'TXT', value: `v=DKIM1; k=rsa; p=${dkimKey().pub}` },
+    { name: `_dmarc.${MAIL_DOMAIN}`, type: 'TXT', value: 'v=DMARC1; p=none; adkim=s; aspf=s' },
+  ];
+}
+const b64w = (s) => Buffer.from(s, 'utf8').toString('base64').replace(/.{1,76}/g, '$&\r\n');
+const encWord = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s, 'utf8').toString('base64')}?=`);
+// Cała poczta wychodzi wyłącznie z naszego serwera (SPF ip4 + DKIM floorsio.pl), bez zewnętrznych skrzynek do wysyłki.
+// Dawny plik ustawień przekaźnika (z hasłem) nie jest już używany – usuwamy go.
+try { rmSync(fpath('smtp.json'), { force: true }); } catch { /* brak */ }
+const mailFrom = () => MAIL_FROM;
+// tylko do testów: zamiast serwerów MX odbiorców – lokalny serwer SMTP (host:port, od razu TLS); w produkcji nieustawione
+const MX_TEST = process.env.MONTER_MX_TEST || '';
+/** Ostatnie wysyłki (do panelu): tylko domena odbiorcy, wynik i odpowiedź serwera pocztowego. */
+const mailLog = [];
+/** Wiadomość (tekst + HTML) z podpisem DKIM (relaxed/relaxed, rsa-sha256). */
+function buildMail(to, subject, text, html, { replyTo = null } = {}) {
+  const boundary = `b${randomBytes(12).toString('hex')}`;
+  const headers = [
+    ['From', `Floorsio <${mailFrom()}>`], ['To', `<${to}>`], ...(replyTo ? [['Reply-To', fmtAddr(replyTo)]] : []), ['Subject', encWord(subject)], ['Date', new Date().toUTCString().replace('GMT', '+0000')],
+    ['Message-ID', `<${randomBytes(12).toString('hex')}@${MAIL_DOMAIN}>`], ['MIME-Version', '1.0'], ['Content-Type', `multipart/alternative; boundary="${boundary}"`],
+    ['Auto-Submitted', 'auto-generated'],
+  ];
+  const body = [`--${boundary}`, 'Content-Type: text/plain; charset=utf-8', 'Content-Transfer-Encoding: base64', '', b64w(text).trimEnd(),
+    `--${boundary}`, 'Content-Type: text/html; charset=utf-8', 'Content-Transfer-Encoding: base64', '', b64w(html).trimEnd(), `--${boundary}--`, ''].join('\r\n');
+  return dkimWrap(headers, body);
+}
+/** Podpis DKIM (relaxed/relaxed, rsa-sha256) nad nagłówkami, które są w wiadomości. */
+function dkimWrap(headers, body) {
+  const relaxedBody = body.split('\r\n').map((l) => l.replace(/[ \t]+/g, ' ').replace(/[ \t]+$/, '')).join('\r\n').replace(/(\r\n)*$/, '\r\n');
+  const bh = createHash('sha256').update(relaxedBody).digest('base64');
+  const signed = ['from', 'to', 'cc', 'reply-to', 'subject', 'date', 'message-id', 'in-reply-to', 'references', 'mime-version', 'content-type'].filter((k) => headers.some(([n]) => n.toLowerCase() === k));
+  const canon = (k, v) => `${k.toLowerCase()}:${String(v).replace(/\r\n[ \t]/g, ' ').replace(/[ \t]+/g, ' ').trim()}`;
+  const dkimVal = `v=1; a=rsa-sha256; c=relaxed/relaxed; d=${MAIL_DOMAIN}; s=${DKIM_SELECTOR}; t=${Math.floor(Date.now() / 1000)}; h=${signed.join(':')}; bh=${bh}; b=`;
+  const toSign = [...signed.map((k) => canon(k, headers.find(([n]) => n.toLowerCase() === k)[1])), canon('DKIM-Signature', dkimVal)].join('\r\n');
+  const sig = cryptoSign('sha256', Buffer.from(toSign), dkimKey().priv).toString('base64');
+  return [`DKIM-Signature: ${dkimVal}${sig}`, ...headers.map(([k, v]) => `${k}: ${v}`)].join('\r\n') + '\r\n\r\n' + body;
+}
+/** Wysyłka bezpośrednio z naszego serwera do serwera pocztowego odbiorcy (MX). to: adres albo adresy z jednej domeny. */
+async function smtpSend(to, msg, from = MAIL_FROM) {
+  if (MX_TEST) { const [host, port] = MX_TEST.split(':'); return { host, resp: await smtpSession({ host, port: +port, implicitTls: true, to, msg, from }) }; }
+  const domain = [].concat(to)[0].split('@')[1];
+  let mx = [];
+  try { mx = (await dnsPromises.resolveMx(domain)).sort((a, b) => a.priority - b.priority).map((m) => m.exchange); } catch { mx = [domain]; }
+  let lastErr = null;
+  for (const host of mx.slice(0, 3)) {
+    try { const resp = await smtpSession({ host, to, msg, from }); return { host, resp }; } catch (e) { lastErr = e; console.error(`mail: ${host}: ${String(e.message).slice(0, 300)}`); }
+  }
+  throw lastErr || new Error('Brak serwera pocztowego odbiorcy');
+}
+/** Ta sama wiadomość do wielu adresatów: osobno do każdej domeny. Zwraca domeny, do których się nie udało. */
+async function sendToAll(rcpts, msg, from) {
+  const byDom = new Map();
+  for (const a of rcpts) { const d = a.split('@')[1].toLowerCase(); if (!byDom.has(d)) byDom.set(d, []); byDom.get(d).push(a); }
+  const failed = [];
+  for (const [d, list] of byDom) {
+    try { const r = await smtpSend(list, msg, from); console.log(`mail: skrzynka -> *@${d} przez ${r.host}: ${r.resp}`); }
+    catch (e) { const m = String(e.message).replace(/\s+/g, ' ').slice(0, 250); failed.push({ dom: d, error: m }); console.error(`mail: skrzynka -> *@${d} NIE: ${m}`); logEvent('mail_fail', { info: `skrzynka do *@${d}: ${m}` }); }
+  }
+  return failed;
+}
+/**
+ * Jedna rozmowa SMTP. Bezpośrednio do odbiorcy: port 25, STARTTLS jeśli jest (bez sprawdzania certyfikatu – tak działa poczta
+ * między serwerami). Przez skrzynkę (strict): szyfrowanie obowiązkowe ze sprawdzeniem certyfikatu + logowanie AUTH PLAIN.
+ */
+function smtpSession({ host, port = 25, implicitTls = false, strict = false, auth = null, from, to, msg }) {
+  return new Promise((ok, bad) => {
+    // tylko IPv4: SPF (ip4:) i rDNS są ustawione dla adresu IPv4 – przez IPv6 poczta odbiorcy odrzuciłaby wiadomość
+    const opts = { port, host, family: 4 };
+    const sni = isIP(host) ? undefined : host;
+    let sock = implicitTls ? tlsConnect({ ...opts, servername: sni }) : netConnect(opts);
+    const rcpts = [].concat(to);
+    let buf = '', step = 'banner', tlsDone = implicitTls, authed = false, accepted = '', ri = 0;
+    const timer = setTimeout(() => { sock.destroy(); bad(new Error(`SMTP ${host}: przekroczony czas (krok ${step})`)); }, 30000);
+    const send = (l) => sock.write(`${l}\r\n`);
+    const finish = (err) => { clearTimeout(timer); try { sock.end(); } catch { /* */ } err ? bad(err) : ok(accepted); };
+    const mailFromCmd = () => { send(`MAIL FROM:<${from}>`); step = 'from'; };
+    const onData = (d) => {
+      buf += d.toString('utf8');
+      if (!/(^|\r\n)\d{3} [^\r\n]*\r\n$/.test(buf)) return; // czekamy na ostatnią linię odpowiedzi
+      const resp = buf; buf = '';
+      const code = +resp.slice(-200).match(/(\d{3}) [^\r\n]*\r\n$/)[1];
+      const want = (c) => { if (code !== c) throw new Error(`SMTP ${host}: ${resp.trim().slice(0, 200)}`); };
+      try {
+        if (step === 'banner') { want(220); send(`EHLO ${MAIL_DOMAIN}`); step = 'ehlo'; }
+        else if (step === 'ehlo') {
+          want(250);
+          if (!tlsDone && /STARTTLS/i.test(resp)) { send('STARTTLS'); step = 'starttls'; }
+          else if (strict && !tlsDone) throw new Error(`SMTP ${host}: serwer nie oferuje szyfrowania – użyj portu 465 albo 587`);
+          else if (auth && !authed) { send(`AUTH PLAIN ${Buffer.from(`\0${auth.user}\0${auth.pass}`, 'utf8').toString('base64')}`); step = 'auth'; }
+          else mailFromCmd();
+        } else if (step === 'starttls') {
+          want(220);
+          sock.removeListener('data', onData);
+          sock = tlsConnect({ socket: sock, servername: sni, rejectUnauthorized: strict /* między serwerami pocztowymi TLS jest oportunistyczny */ }, () => { tlsDone = true; step = 'ehlo'; send(`EHLO ${MAIL_DOMAIN}`); });
+          sock.on('data', onData); sock.on('error', (e) => finish(e));
+        } else if (step === 'auth') {
+          if (code !== 235) throw new Error(`SMTP ${host}: logowanie do skrzynki nieudane – sprawdź login i hasło (${resp.trim().slice(0, 120)})`);
+          authed = true; mailFromCmd();
+        } else if (step === 'from') { want(250); send(`RCPT TO:<${rcpts[ri++]}>`); step = 'rcpt'; }
+        else if (step === 'rcpt') { if (code !== 250 && code !== 251) want(250); if (ri < rcpts.length) send(`RCPT TO:<${rcpts[ri++]}>`); else { send('DATA'); step = 'data'; } }
+        else if (step === 'data') { want(354); sock.write(`${msg.replace(/\r\n\./g, '\r\n..')}\r\n.\r\n`); step = 'sent'; }
+        else if (step === 'sent') { want(250); send('QUIT'); step = 'quit'; accepted = resp.trim().slice(-200); finish(); }
+      } catch (e) { finish(e); }
+    };
+    sock.on('data', onData);
+    sock.on('error', (e) => finish(e));
+  });
+}
+const mailOn = () => !!db.settings.mailEnabled;
+// dziennik: tylko domena odbiorcy (bez adresu) i odpowiedź serwera pocztowego – do diagnozy dostarczania
+async function sendMail(to, subject, text, html, kind = 'mail', opts = {}) {
+  const dom = to.split('@')[1];
+  const rec = { t: new Date().toISOString(), kind, dom, ok: false, via: 'bezpośrednio', resp: '' };
+  mailLog.push(rec); if (mailLog.length > 100) mailLog.shift();
+  try {
+    const r = await smtpSend(to, buildMail(to, subject, text, html, opts));
+    Object.assign(rec, { ok: true, via: r.host, resp: String(r.resp).slice(0, 300) });
+    console.log(`mail: wysłano do *@${dom} przez ${r.host}: ${r.resp}`);
+    return r;
+  } catch (e) {
+    rec.resp = String(e.message).replace(/\s+/g, ' ').slice(0, 300);
+    console.error(`mail: NIE wysłano do *@${dom}: ${rec.resp}`);
+    logEvent('mail_fail', { info: `${kind} do *@${dom}: ${rec.resp}` });
+    throw e;
+  }
+}
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// ---------- skrzynka pocztowa w panelu (np. contact@floorsio.pl) i zgłoszenia uwag ----------
+// Skrzynka jest u dostawcy poczty (OVH) tylko do odbioru – odczyt przez IMAP; wysyłka zawsze z naszego serwera. Hasło tylko w mailbox.json (chmod 600).
+const HOST_RE = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
+const MBOX_FILE = 'mailbox.json';
+let mbox = readJSON(MBOX_FILE, null); // { email, name, imapHost, imapPort, user, pass, signature }
+const saveMbox = () => {
+  if (mbox) { writeJSON(MBOX_FILE, mbox, 0o600); try { chmodSync(fpath(MBOX_FILE), 0o600); } catch { /* Windows */ } }
+  else rmSync(fpath(MBOX_FILE), { force: true });
+};
+const mboxPub = () => (mbox ? { email: mbox.email, name: mbox.name, imapHost: mbox.imapHost, imapPort: mbox.imapPort, user: mbox.user,
+  hasPass: !!mbox.pass, signature: mbox.signature || '', local: !!mbox.local } : null);
+const imap = imapPool(() => mbox);
+// własny serwer poczty (deploy/poczta-serwer.sh): Dovecot czyta hasła z tego pliku – hasło skrzynki ustawia panel
+const LOCAL_MAIL_USERS = process.env.MONTER_MAIL_USERS || '/var/lib/floorsio-mail/users';
+const LOCAL_IMAP = process.env.MONTER_LOCAL_IMAP || `${MAIL_DOMAIN}:993`;
+const localMailOn = () => existsSync(LOCAL_MAIL_USERS);
+const LOCAL_BOX = () => `contact@${MAIL_DOMAIN}`;
+/** Czy rekordy MX domeny wskazują na ten serwer (wszystkie). */
+let mxCache = { t: 0, v: null };
+async function mxStatus() {
+  if (mxCache.v && Date.now() - mxCache.t < 120e3) return mxCache.v;
+  const ip = process.env.MONTER_MAIL_IP || '62.83.135.51';
+  let mx = [], ok = false;
+  try {
+    mx = (await dnsPromises.resolveMx(MAIL_DOMAIN)).sort((a, b) => a.priority - b.priority).map((m) => m.exchange.toLowerCase());
+    ok = mx.length > 0;
+    for (const h of mx) { let a = []; try { a = await dnsPromises.resolve4(h); } catch { /* brak */ } if (!a.includes(ip)) ok = false; }
+  } catch { /* brak rekordów */ }
+  mxCache = { t: Date.now(), v: { mx, ok, ip } };
+  return mxCache.v;
+}
+const CONTACT = () => mbox?.email || `contact@${MAIL_DOMAIN}`;
+const rawOf = (v) => (Buffer.isBuffer(v) ? v : Buffer.from(String(v ?? ''), 'utf8'));
+let unseenCache = { t: 0, n: null };
+async function inboxUnseen(fresh = false) {
+  if (!mbox) return null;
+  if (!fresh && Date.now() - unseenCache.t < 60e3) return unseenCache.n;
+  try { unseenCache = { t: Date.now(), n: (await imap.use((c) => c.status('INBOX'))).unseen }; } catch { unseenCache = { t: Date.now(), n: null }; }
+  return unseenCache.n;
+}
+const ROLE_ORDER = ['inbox', 'drafts', 'sent', 'archive', 'junk', 'trash', ''];
+async function folderList(c) {
+  return (await c.folders()).map((f) => ({ ...f, role: folderRole(f) }))
+    .sort((a, b) => ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || a.name.localeCompare(b.name, 'pl'));
+}
+/** Folder o danej roli (Wysłane, Kosz…); gdy go nie ma, a podano nazwę – zakładamy. */
+async function folderByRole(c, role, create = '') {
+  const list = await folderList(c);
+  const f = list.find((x) => x.role === role);
+  if (f) return f.path;
+  if (!create) return null;
+  try { await c.create(create); return create; } catch {
+    const d = list.find((x) => x.role === 'inbox')?.delim || '.';
+    await c.create(`INBOX${d}${create}`); return `INBOX${d}${create}`;
+  }
+}
+const saveFeedback = () => writeJSON('feedback.json', db.feedback);
+const saveErrors = () => writeJSON('errors.json', db.errors);
+/** Błędy, które nie wystąpiły od roku, znikają (tak mówi polityka prywatności). */
+const purgeErrors = () => { const old = Date.now() - 365 * 864e5; const n = db.errors.length; db.errors = db.errors.filter((x) => Date.parse(x.last) > old); return n !== db.errors.length; };
+/** Błąd zgłoszony przez aplikację: grupujemy po treści i miejscu w kodzie (bez adresu i numeru wersji pliku). */
+function recordClientError(b, ua) {
+  const s = (v, n) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').slice(0, n);
+  const msg = s(b.msg, 300).trim(); if (!msg) fail(400, 'Brak opisu błędu.');
+  const stack = s(b.stack, 2000);
+  const frame = (stack.split('\n').find((l) => /:\d+:\d+/.test(l)) || '').replace(/https?:\/\/[^\s)]*\/([\w.-]+)(\?v=\w+)?/g, '$1').trim(); // tylko nazwa pliku – APK i www mają inne adresy
+  const key = createHash('sha256').update(`${msg}|${frame}`).digest('hex').slice(0, 12);
+  const where = ['apk', 'pwa', 'web'].includes(b.where) ? b.where : 'web';
+  const apk = Number.isInteger(b.apk) && b.apk > 0 && b.apk < 1e6 ? b.apk : 0;
+  const ver = s(b.ver, 12) + (where === 'apk' && apk ? ` · APK ${apk}` : '');
+  const now = new Date().toISOString();
+  let g = db.errors.find((x) => x.key === key);
+  if (!g) { g = { key, msg, stack, first: now, count: 0, where: {}, vers: [], status: 'new' }; db.errors.push(g); }
+  g.count++; g.last = now; g.stack = stack || g.stack; g.where[where] = (g.where[where] || 0) + 1;
+  if (ver && !g.vers.includes(ver)) { g.vers.push(ver); if (g.vers.length > 8) g.vers.shift(); }
+  g.kind = b.kind === 'promise' ? 'promise' : 'error'; g.view = s(b.view, 60); g.lang = s(b.lang, 5); g.ua = s(ua, 200);
+  // naprawiony błąd wraca jako nowy tylko wtedy, gdy pojawił się w wersji, której nie było przy oznaczaniu
+  if (g.status === 'done' && ver && !(g.doneVers || []).includes(ver)) g.status = 'new';
+  purgeErrors();
+  if (db.errors.length > 300) { db.errors.sort((a, b2) => (a.last < b2.last ? 1 : -1)); db.errors.length = 300; }
+  saveErrors();
+}
+/** Zgłoszenie trafia do skrzynki kontaktowej: wprost do Odebranych (IMAP), a bez skrzynki w panelu – e-mailem. */
+async function deliverFeedback(f) {
+  const subject = `Floorsio – zgłoszenie: ${f.text.replace(/\s+/g, ' ').slice(0, 60)}`;
+  const text = [f.text, '', '—', `Od: ${f.email || 'nie podano e-maila'}${f.login ? ` (konto: ${f.login})` : ''}`,
+    `Skąd: ${f.where === 'www' ? 'strona www' : 'aplikacja'}${f.page ? ` · ${f.page}` : ''}`, `Wersja: ${f.ver || '–'}`, f.ua ? `Urządzenie: ${f.ua}` : '',
+    `Wszystkie zgłoszenia: ${SITE_URL}/admin/#/zgloszenia`].filter(Boolean).join('\n');
+  const replyTo = f.email ? { name: f.login || '', email: f.email } : null;
+  if (mbox) {
+    const m = buildMessage({ from: { name: 'Floorsio – zgłoszenia', email: mailFrom() }, to: [{ name: '', email: CONTACT() }], replyTo: replyTo ? [replyTo] : [], subject, text, domain: MAIL_DOMAIN });
+    await imap.use((c) => c.append('INBOX', dkimWrap(m.headers, m.body), ''));
+    unseenCache.t = 0;
+    return 'skrzynka';
+  }
+  await sendMail(CONTACT(), subject, text, `<pre style="font:14px/1.5 system-ui,sans-serif;white-space:pre-wrap">${esc(text)}</pre>`, 'zgłoszenie', { replyTo });
+  return 'e-mail';
+}
+/** E-mail z linkiem potwierdzającym adres. Nie zawiera haseł ani kluczy. */
+async function sendVerify(u, { welcome = false } = {}) {
+  const token = randomBytes(24).toString('base64url');
+  u.emailTok = sha(token); u.emailTokExp = Date.now() + 3 * 864e5; saveUsers();
+  const link = `${SITE_URL}/api/verify?t=${token}`;
+  const m = verifyMail({ lang: u.lang, name: u.name, login: u.login, link, welcome, pending: isPending(u), site: SITE_URL, contact: CONTACT() });
+  await sendMail(u.email, m.subject, m.text, m.html, welcome ? 'powitanie' : 'potwierdzenie');
+}
+function setEmail(u, email) {
+  const e = String(email || '').trim().toLowerCase();
+  if (!e) { delete u.email; delete u.emailVerified; delete u.emailTok; saveUsers(); return false; }
+  if (!EMAIL_RE.test(e)) fail(400, 'Niepoprawny adres e-mail.');
+  if (e !== u.email) { u.email = e; u.emailVerified = false; saveUsers(); }
+  return true;
+}
+const cleanLogin = (s) => String(s || '').trim().toLowerCase();
+const LOGIN_RE = /^[a-z0-9][a-z0-9._@+-]{2,59}$/;
+class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
+const fail = (status, msg) => { throw new HttpError(status, msg); };
+/** Klucz logowania z aplikacji: 32 bajty w base64 (hasło nigdy nie trafia na serwer). */
+const AUTH_RE = /^[A-Za-z0-9+/]{43}=$/;
+const needAuth = (a) => { if (typeof a !== 'string' || !AUTH_RE.test(a)) fail(426, 'Zaktualizuj aplikację – nowa wersja szyfruje dane w telefonie.'); return a; };
+function validNew(login, auth) {
+  if (!LOGIN_RE.test(login)) fail(400, 'Login: 3–60 znaków – litery, cyfry, kropka, myślnik, @ (np. adres e-mail).');
+  needAuth(auth);
+  if (db.users.some((u) => u.login === login)) fail(409, 'Taki login jest już zajęty.');
+}
+async function createUser({ login, auth, name, role }) {
+  const { salt, hash } = await hashPw(auth);
+  const u = { id: randomBytes(9).toString('base64url').replace(/[^a-z0-9]/gi, 'x'), login, name: String(name || '').trim().slice(0, 80), role: role === 'admin' ? 'admin' : 'user', salt, hash, kdf: 1, created: new Date().toISOString(), lastSeen: null, blocked: false };
+  db.users.push(u); saveUsers();
+  return u;
+}
+const round1 = (n) => Math.round(n * 10) / 10;
+const num = (v, max = 1e7) => (Number.isFinite(+v) && +v >= 0 ? Math.min(+v, max) : 0);
+/** Liczby do panelu admina przysłane przez aplikację (bez nazw i danych klientów). */
+function cleanStats(s) {
+  if (!s || typeof s !== 'object') return null;
+  const months = {};
+  for (const [m, v] of Object.entries(s.months || {}).slice(0, 24)) if (/^\d{4}-\d\d$/.test(m)) months[m] = { p: Math.round(num(v?.p, 1e5)), a: round1(num(v?.a)) };
+  return { projects: Math.round(num(s.projects, 1e5)), rooms: Math.round(num(s.rooms, 1e6)), area: round1(num(s.area)), months };
+}
+function stats(u) {
+  const st = getState(u.id);
+  let size = 0; try { size = statSync(fpath(stateFile(u.id))).size; } catch { /* brak danych */ }
+  const s = u.stats || {};
+  return { projects: s.projects || 0, rooms: s.rooms || 0, area: s.area || 0, size, updated: st.updated, rev: st.rev, plain: !!(st.data && st.data.v !== 1) };
+}
+/** Wykresy w panelu admina: 12 miesięcy (zlecenia i m² wg daty montażu), konta, aktywność 30 dni. */
+function adminStats() {
+  const now = new Date();
+  const months = [];
+  for (let i = 11; i >= 0; i--) { const d = new Date(now.getFullYear(), now.getMonth() - i, 1); months.push({ m: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, projects: 0, area: 0 }); }
+  const idx = new Map(months.map((x, i) => [x.m, i]));
+  const users = [];
+  for (const u of db.users) {
+    const s = u.stats || {};
+    for (const [m, v] of Object.entries(s.months || {})) { const i = idx.get(m); if (i != null) { months[i].projects += v.p || 0; months[i].area += v.a || 0; } }
+    users.push({ id: u.id, name: u.name || u.login, projects: s.projects || 0, area: s.area || 0 });
+  }
+  for (const m of months) m.area = round1(m.area);
+  const activity = [];
+  for (let i = 29; i >= 0; i--) { const d = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10); activity.push({ d, n: (db.activity[d] || []).length }); }
+  return { months, users, activity };
+}
+const SECURITY_EVENTS = new Set(['reg_cap', 'login_fail', 'recover_fail', 'recover', 'password', 'password_reset', 'logout_all', 'sessions_kill', 'block', 'unblock', 'self_delete', 'user_delete', 'recovery_key', '2fa_on', '2fa_off', '2fa_backup', '2fa_forget']);
+const ADMIN_EVENTS = new Set(['settings', 'mail_relay', 'mailbox', 'mail_send', 'invite', 'invite_revoke', 'user_create', 'user_delete', 'block', 'unblock', 'password_reset', 'verify_resend', 'sessions_kill', 'user_edit']);
+const appVersion = () => { try { return JSON.parse(readFileSync(join(WEB, 'apk', 'version.json'), 'utf8')); } catch { return null; } };
+/** Pulpit panelu: liczby kont i aktywności, stan poczty i serwera (bez danych klientów). */
+function overview() {
+  const now = Date.now(), day = 864e5;
+  const us = db.users;
+  const activeIn = (days) => { const s = new Set(); for (let i = 0; i < days; i++) for (const id of db.activity[new Date(now - i * day).toISOString().slice(0, 10)] || []) s.add(id); return s.size; };
+  const newIn = (days) => us.filter((u) => now - Date.parse(u.created) < days * day).length;
+  let dataSize = 0; for (const u of us) { try { dataSize += statSync(fpath(stateFile(u.id))).size; } catch { /* brak danych */ } }
+  let disk = null; try { const s = fs.statfsSync?.(DATA); if (s) disk = { free: s.bavail * s.bsize, total: s.blocks * s.bsize }; } catch { /* starszy Node */ }
+  const tot = { projects: 0, rooms: 0, area: 0 };
+  for (const u of us) { const s = u.stats || {}; tot.projects += s.projects || 0; tot.rooms += s.rooms || 0; tot.area += s.area || 0; }
+  tot.area = round1(tot.area);
+  const since24 = new Date(now - day).toISOString();
+  const recent = db.events.filter((e) => e.t >= since24);
+  return {
+    users: { total: us.length, admins: us.filter((u) => u.role === 'admin').length, blocked: us.filter((u) => u.blocked).length, email: us.filter((u) => u.email).length, verified: us.filter((u) => u.emailVerified).length, recovery: us.filter((u) => u.recovery?.wrapped).length, twofa: us.filter((u) => u.totp).length, new7: newIn(7), new30: newIn(30) },
+    active: { d1: activeIn(1), d7: activeIn(7), d30: activeIn(30) },
+    sessions: Object.values(db.sessions).filter((s) => s.exp > now).length,
+    invites: Object.values(db.invites).filter((i) => i.exp > now).length,
+    totals: tot,
+    last24: { loginFail: recent.filter((e) => e.type === 'login_fail').length, logins: recent.filter((e) => e.type === 'login').length, registers: recent.filter((e) => e.type === 'register').length, mailFail: recent.filter((e) => e.type === 'mail_fail').length },
+    mail: { enabled: mailOn(), from: mailFrom(), last: mailLog.at(-1) || null },
+    settings: db.settings,
+    app: appVersion(),
+    server: { started: STARTED, uptime: Math.round(process.uptime()), node: process.version, rss: process.memoryUsage().rss, load: loadavg(), dataSize, disk },
+    recent: db.events.slice(-8).reverse(),
+  };
+}
+// ---------- zasoby serwera (wykresy w panelu www) ----------
+// Co minutę: procesor, pamięć, dysk i sieć całego VPS (z /proc; na innych systemach z modułu os). Żadnych danych użytkowników.
+// Historia: 48 h co minutę + 35 dni co 15 minut, w metrics.json. Punkt: [czas ms, cpu %, ram %, dysk %, pobieranie B/s, wysyłanie B/s, load1, cpu max %].
+const MET_STEP = 60e3, MET_AGG = 15 * 60e3, MET_FINE_MAX = 48 * 60, MET_COARSE_MAX = 35 * 96;
+const met = { fine: [], coarse: [] };
+{ const m = readJSON('metrics.json', {}); if (Array.isArray(m.fine)) met.fine = m.fine.slice(-MET_FINE_MAX); if (Array.isArray(m.coarse)) met.coarse = m.coarse.slice(-MET_COARSE_MAX); }
+let metPrev = null, metNow = null, metBucket = null;
+function cpuTimes() {
+  try {
+    const f = readFileSync('/proc/stat', 'utf8').split('\n')[0].trim().split(/\s+/).slice(1, 9).map(Number); // user nice system idle iowait irq softirq steal
+    return { idle: f[3] + (f[4] || 0), total: f.reduce((a, b) => a + (b || 0), 0) };
+  } catch {
+    let idle = 0, total = 0; for (const c of osCpus()) { const t = c.times; idle += t.idle; total += t.user + t.nice + t.sys + t.idle + t.irq; } return { idle, total };
+  }
+}
+function memInfo() {
+  try {
+    const m = {}; for (const l of readFileSync('/proc/meminfo', 'utf8').split('\n')) { const i = l.indexOf(':'); if (i > 0) m[l.slice(0, i)] = parseInt(l.slice(i + 1), 10) * 1024; }
+    if (!m.MemTotal) throw new Error('brak');
+    return { total: m.MemTotal, used: m.MemTotal - (m.MemAvailable ?? m.MemFree), swapTotal: m.SwapTotal || 0, swapUsed: (m.SwapTotal || 0) - (m.SwapFree || 0) };
+  } catch { return { total: totalmem(), used: totalmem() - freemem(), swapTotal: 0, swapUsed: 0 }; }
+}
+function netBytes() {
+  try {
+    let rx = 0, tx = 0;
+    for (const l of readFileSync('/proc/net/dev', 'utf8').split('\n').slice(2)) {
+      const i = l.indexOf(':'); if (i < 0) continue;
+      if (/^(lo|docker|veth|br-|virbr)/.test(l.slice(0, i).trim())) continue; // tylko ruch z/do internetu
+      const f = l.slice(i + 1).trim().split(/\s+/).map(Number); rx += f[0] || 0; tx += f[8] || 0;
+    }
+    return { rx, tx };
+  } catch { return null; }
+}
+function diskInfo() {
+  try { const s = fs.statfsSync('/'); const used = (s.blocks - s.bfree) * s.bsize, avail = s.bavail * s.bsize; return { total: s.blocks * s.bsize, used, free: avail, pct: used + avail > 0 ? (100 * used) / (used + avail) : 0 }; } catch { return null; }
+}
+function metSample() {
+  const t = Date.now(), c = cpuTimes(), n = netBytes(), mem = memInfo(), disk = diskInfo(), load = loadavg();
+  metNow = { t, mem, disk, cpus: osCpus().length, load, uptime: Math.round(osUptime()) };
+  if (metPrev && t - metPrev.t > 5e3) {
+    const dt = (t - metPrev.t) / 1000, dTot = c.total - metPrev.c.total;
+    const cpu = dTot > 0 ? Math.min(100, Math.max(0, 100 * (1 - (c.idle - metPrev.c.idle) / dTot))) : 0;
+    const rate = (k) => (n && metPrev.n && n[k] >= metPrev.n[k] ? Math.round((n[k] - metPrev.n[k]) / dt) : null);
+    met.fine.push([t, round1(cpu), round1((100 * mem.used) / mem.total), disk ? round1(disk.pct) : null, rate('rx'), rate('tx'), Math.round(load[0] * 100) / 100, round1(cpu)]);
+    if (met.fine.length > MET_FINE_MAX) met.fine.splice(0, met.fine.length - MET_FINE_MAX);
+    metNow.cpu = round1(cpu);
+  }
+  metPrev = { t, c, n };
+  // zakończony kwadrans → jeden punkt do historii 35 dni (średnie, dysk ostatni, procesor też maksimum)
+  const b = Math.floor(t / MET_AGG) * MET_AGG;
+  if (metBucket != null && b !== metBucket && !(met.coarse.at(-1)?.[0] >= metBucket)) {
+    const pts = met.fine.filter((p) => p[0] >= metBucket && p[0] < metBucket + MET_AGG);
+    if (pts.length) met.coarse.push(metAggregate(metBucket, pts));
+    if (met.coarse.length > MET_COARSE_MAX) met.coarse.splice(0, met.coarse.length - MET_COARSE_MAX);
+  }
+  metBucket = b;
+}
+/** Średnia z punktów (null pomijamy), dysk – ostatni, procesor maks. – największy. */
+function metAggregate(t, pts) {
+  const avg = (i, d = 1) => { const v = pts.map((p) => p[i]).filter((x) => x != null); return v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * d) / d : null; };
+  const last = (i) => { for (let k = pts.length - 1; k >= 0; k--) if (pts[k][i] != null) return pts[k][i]; return null; };
+  return [t, avg(1, 10), avg(2, 10), last(3), avg(4), avg(5), avg(6, 100), Math.max(...pts.map((p) => p[7] ?? 0))];
+}
+const saveMetrics = () => { try { writeJSON('metrics.json', met); } catch (e) { console.error('metrics:', e.message); } };
+metSample();
+setInterval(metSample, MET_STEP).unref();
+setInterval(saveMetrics, 10 * 60e3).unref();
+const MET_RANGES = { '1h': [3600e3, 'fine', 60e3], '24h': [864e5, 'fine', 5 * 60e3], '7d': [7 * 864e5, 'coarse', MET_AGG], '30d': [30 * 864e5, 'coarse', 2 * 3600e3] };
+/** Dane do wykresów: punkty z wybranego zakresu (zagęszczone do ≤ ~360) + stan teraz. */
+function metrics(range) {
+  const [span, src, bucket] = MET_RANGES[range] || MET_RANGES['24h'];
+  const from = Date.now() - span;
+  let pts = met[src].filter((p) => p[0] >= from);
+  const base = src === 'fine' ? 60e3 : MET_AGG;
+  if (bucket > base) {
+    const groups = new Map();
+    for (const p of pts) { const k = Math.floor(p[0] / bucket) * bucket; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+    pts = [...groups].map(([k, g]) => metAggregate(k, g));
+  }
+  return { range, step: bucket, from, to: Date.now(), points: pts, now: metNow };
+}
+
+// ---------- zaproszenia ----------
+function findInvite(token) {
+  if (typeof token !== 'string' || token.length < 10 || token.length > 100) return null;
+  const key = sha(token); const inv = db.invites[key];
+  if (!inv) return null;
+  if (inv.exp < Date.now()) { delete db.invites[key]; saveInvites(); return null; }
+  return { ...inv, key };
+}
+
+// ---------- dawne linki dla klienta (/k/...) – funkcja usunięta ----------
+const GONE_HEADERS = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer',
+  'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'" };
+const GONE_PAGE = '<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><body style="font-family:system-ui;padding:40px;text-align:center;color:#444"><h2>Ta oferta nie jest już dostępna</h2><p>Skontaktuj się z wykonawcą.</p><p style="opacity:.7">Ця пропозиція більше недоступна · This offer is no longer available</p>';
+function readBody(req) {
+  return new Promise((ok, bad) => {
+    let size = 0; const chunks = [];
+    req.on('data', (c) => { size += c.length; if (size > MAX_BODY) { bad(new HttpError(413, 'Za duże dane')); req.destroy(); } else chunks.push(c); });
+    req.on('end', () => { if (!size) return ok({}); try { ok(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch { bad(new HttpError(400, 'Błędny JSON')); } });
+    req.on('error', bad);
+  });
+}
+const ipOf = (req) => { const ra = req.socket.remoteAddress || ''; return (ra === '127.0.0.1' || ra === '::1' || ra === '::ffff:127.0.0.1') && req.headers['x-real-ip'] ? String(req.headers['x-real-ip']) : ra; };
+
+// ---------- API ----------
+async function api(req, res, path) {
+  const method = req.method;
+  const auth = String(req.headers.authorization || '');
+  let me = null, sessKey = null;
+  if (auth.startsWith('Bearer ')) {
+    sessKey = sha(auth.slice(7).trim());
+    const s = db.sessions[sessKey];
+    if (s && s.exp > Date.now()) {
+      me = db.users.find((u) => u.id === s.uid && !u.blocked) || null;
+      if (me) { const now = Date.now(); if (now - (s.seen || 0) > 60e3) { s.seen = now; me.lastSeen = new Date(now).toISOString(); saveSessions(); saveUsers(); markActive(me.id); } }
+    }
+  }
+  const needUser = () => { if (!me) fail(401, 'Zaloguj się ponownie.'); return me; };
+  const needAdmin = () => { needUser(); if (me.role !== 'admin') fail(403, 'Tylko dla administratora.'); return me; };
+  const ip = ipOf(req);
+
+  if (path === '/status' && method === 'GET') return { needsAdmin: !hasAdmin(), registrationOpen: !!db.settings.registrationOpen, requireEmail: !!db.settings.requireEmail && mailOn(), donateUrl: db.settings.donateUrl || '' };
+
+  // najnowsza wersja aplikacji na Androida (plik apk/version.json obok strony)
+  if (path === '/app-version' && method === 'GET') {
+    const v = (() => { try { return JSON.parse(readFileSync(join(WEB, 'apk', 'version.json'), 'utf8')); } catch { return null; } })();
+    if (!v) fail(404, 'Brak informacji o wersji.');
+    return v;
+  }
+
+  // zgłoszenie uwag / błędu – z aplikacji i ze strony, także bez logowania
+  if (path === '/feedback' && method === 'POST') {
+    const b = await readBody(req);
+    if (b.website) return { ok: true }; // ukryte pole – wypełniają je tylko boty
+    if (limited(`fb:${ip}`, 6, 3600e3) || limited('fb:all', 300, 864e5)) fail(429, 'Za dużo zgłoszeń – spróbuj za jakiś czas.');
+    const text = String(b.text || '').trim().slice(0, 4000);
+    if (text.length < 3) fail(400, 'Napisz, co chcesz zgłosić.');
+    const email = String(b.email || '').trim().toLowerCase();
+    if (email && !EMAIL_RE.test(email)) fail(400, 'Niepoprawny adres e-mail.');
+    const fb = { id: randomBytes(6).toString('base64url'), t: new Date().toISOString(), text, email, login: me?.login || '', where: b.where === 'www' ? 'www' : 'app',
+      page: String(b.page || '').slice(0, 120), ver: String(b.ver || '').slice(0, 20), ua: String(req.headers['user-agent'] || '').slice(0, 200), status: 'new' };
+    db.feedback.push(fb); if (db.feedback.length > 2000) db.feedback.splice(0, db.feedback.length - 2000); saveFeedback();
+    logEvent('feedback', { u: me, info: fb.where === 'www' ? 'ze strony' : 'z aplikacji' });
+    deliverFeedback(fb).then((via) => { fb.via = via; saveFeedback(); }, (e) => { fb.via = `nie dostarczono: ${String(e.message).slice(0, 150)}`; saveFeedback(); console.error('zgłoszenie:', e.message); });
+    return { ok: true };
+  }
+
+  // błąd w aplikacji – wysyłany automatycznie (bez logowania); nadmiar po cichu pomijamy
+  if (path === '/client-error' && method === 'POST') {
+    const b = await readBody(req);
+    if (limited(`err:${ip}`, 20, 3600e3) || limited('err:all', 3000, 864e5)) return { ok: true };
+    recordClientError(b, req.headers['user-agent']);
+    return { ok: true };
+  }
+
+  // stare wersje aplikacji wysyłały dane bez szyfrowania – dostają tylko informację o aktualizacji
+  if (req.headers['x-floorio'] !== '2' && path !== '/status') fail(426, 'Zaktualizuj aplikację – nowa wersja szyfruje dane w telefonie.');
+
+  // zaproszenie: sprawdzenie linku przed rejestracją
+  if (path === '/invite' && method === 'GET') {
+    if (limited(`inv:${ip}`, 30, 900e3)) fail(429, 'Za dużo prób – odczekaj chwilę.');
+    const inv = findInvite(new URL(req.url, 'http://x').searchParams.get('t'));
+    if (!inv) fail(404, 'Zaproszenie jest nieważne albo zostało już użyte.');
+    return { name: inv.name, role: inv.role, exp: new Date(inv.exp).toISOString() };
+  }
+
+  if (path === '/register' && method === 'POST') {
+    if (limited(`reg:${ip}`, 8, 3600e3)) fail(429, 'Za dużo prób – spróbuj za godzinę.');
+    const b = await readBody(req);
+    const login = cleanLogin(b.login);
+    let role = 'user', inv = null;
+    if (!hasAdmin()) {
+      const code = existsSync(CODE_FILE) ? readFileSync(CODE_FILE, 'utf8').trim() : '';
+      const given = String(b.setupCode || '').trim().toUpperCase();
+      if (!code || given.length !== code.length || !timingSafeEqual(Buffer.from(given), Buffer.from(code))) fail(403, 'Najpierw trzeba założyć konto administratora – podaj poprawny kod z serwera.');
+      role = 'admin';
+    } else if (b.invite) {
+      inv = findInvite(b.invite);
+      if (!inv) fail(403, 'Zaproszenie jest nieważne albo zostało już użyte – poproś o nowe.');
+      role = inv.role;
+    } else if (!db.settings.registrationOpen) fail(403, 'Rejestracja jest wyłączona – poproś administratora o konto.');
+    // łączny limit nowych kont na dobę (otwarta rejestracja) – na boty z wielu adresów; liczone z dat założenia, więc restart go nie zeruje
+    if (role === 'user' && !inv) {
+      const max = regDayMax(), since = Date.now() - 864e5;
+      if (max && db.users.filter((x) => Date.parse(x.created) > since).length >= max) {
+        if (!limited('regcap:log', 1, 3600e3)) logEvent('reg_cap', { ip, info: `limit ${max} nowych kont na dobę` });
+        fail(429, 'Dziś założono już bardzo dużo kont – spróbuj jutro albo poproś o zaproszenie.');
+      }
+    }
+    validNew(login, b.auth);
+    const email = String(b.email || '').trim().toLowerCase();
+    // otwarta rejestracja przy włączonym potwierdzaniu: adres obowiązkowy, a e-mail musi dojść, zanim konto powstanie
+    const verifyFirst = role === 'user' && !inv && !!db.settings.requireEmail && mailOn();
+    if (verifyFirst && !email) fail(400, 'Podaj adres e-mail – wyślemy na niego link potwierdzający konto.');
+    if (email && !EMAIL_RE.test(email)) fail(400, 'Niepoprawny adres e-mail.');
+    if (verifyFirst && limited(`regmail:${email}`, 3, 864e5)) fail(429, 'Na ten adres wysłaliśmy już kilka linków – sprawdź skrzynkę (także spam).');
+    const u = await createUser({ login, auth: b.auth, name: b.name || inv?.name, role });
+    u.lang = mailLang(b.lang);
+    if (email) setEmail(u, email);
+    if (verifyFirst) {
+      u.pending = true; saveUsers();
+      try { await sendVerify(u, { welcome: true }); } catch (e) {
+        db.users = db.users.filter((x) => x !== u); saveUsers();
+        fail(502, 'Nie udało się wysłać e-maila na ten adres – sprawdź, czy jest poprawny, albo spróbuj innego.');
+      }
+    }
+    u.lastSeen = u.created; saveUsers(); markActive(u.id);
+    if (!verifyFirst && mailOn() && u.email) sendVerify(u, { welcome: true }).catch((e) => console.error('mail:', e.message));
+    if (inv) { delete db.invites[inv.key]; saveInvites(); }
+    if (role === 'admin') ensureSetupCode();
+    logEvent('register', { u, ip, info: inv ? 'z zaproszenia' : role === 'admin' ? 'pierwszy administrator' : '' });
+    return { token: newSession(u, req), user: pub(u) };
+  }
+
+  if (path === '/login' && method === 'POST') {
+    const b = await readBody(req);
+    const login = cleanLogin(b.login);
+    if (limited(`login:${ip}`, 20, 900e3) || limited(`login:${login}`, 10, 900e3)) fail(429, 'Za dużo nieudanych prób – odczekaj 15 minut.');
+    const auth = needAuth(b.auth);
+    const u = db.users.find((x) => x.login === login);
+    let ok = false;
+    if (u && u.kdf === 1) ok = await checkPw(u, auth);
+    else if (u) {
+      // konto sprzed szyfrowania: jednorazowo sprawdzamy hasło i zamieniamy je na klucz logowania
+      if (typeof b.password !== 'string') throw Object.assign(new HttpError(401, 'Zły login lub hasło.'), { body: { legacy: true } });
+      ok = await checkPw(u, b.password);
+      if (ok) { Object.assign(u, await hashPw(auth), { kdf: 1 }); saveUsers(); }
+    } else await hashPw('x');
+    if (!ok) { logEvent('login_fail', { u, ip, info: u ? 'złe hasło' : 'nieznany login' }); fail(401, 'Zły login lub hasło.'); }
+    if (u.blocked) { logEvent('login_fail', { u, ip, info: 'konto zablokowane' }); fail(403, 'Konto jest zablokowane – skontaktuj się z administratorem.'); }
+    // weryfikacja dwuetapowa: po haśle jeszcze kod z aplikacji, kod zapasowy albo (zgubiony telefon) klucz odzyskiwania
+    let how = '';
+    if (u.totp) {
+      const need = (msg, extra = {}) => { throw Object.assign(new HttpError(401, msg), { body: { need2fa: true, recovery: !!u.recovery?.wrapped, ...extra } }); };
+      if (!b.recAuth && !b.otp && trustOk(u, b.trust)) how = 'trusted'; // zapamiętane urządzenie – hasło było dobre, kodu nie pytamy
+      else if (b.recAuth) {
+        if (limited(`otp:${u.id}`, 10, 900e3)) fail(429, 'Za dużo nieudanych prób – odczekaj 15 minut.');
+        if (!(await checkRecovery(u, b.recAuth))) { logEvent('login_fail', { u, ip, info: 'zły klucz odzyskiwania (2FA)' }); need('Zły klucz odzyskiwania.', { bad: true }); }
+        delete u.totp; saveUsers(); how = 'recovery';
+        logEvent('2fa_off', { u, ip, info: 'kluczem odzyskiwania – zgubiony telefon' });
+      } else {
+        if (!b.otp) need('To konto ma weryfikację dwuetapową. Zaktualizuj aplikację albo zaloguj się w przeglądarce: floorsio.pl/app');
+        if (limited(`otp:${u.id}`, 10, 900e3)) fail(429, 'Za dużo nieudanych prób – odczekaj 15 minut.');
+        how = check2fa(u, b.otp);
+        if (!how) { logEvent('login_fail', { u, ip, info: 'zły kod 2FA' }); need('Zły kod. Wpisz aktualny kod z aplikacji albo kod zapasowy.', { bad: true }); }
+      }
+      hits.delete(`otp:${u.id}`);
+    }
+    hits.delete(`login:${login}`);
+    // „zapamiętaj to urządzenie na 30 dni”: tylko po prawdziwym kodzie (nie po kluczu odzyskiwania – wtedy 2FA i tak się wyłącza)
+    const trust = b.remember === true && u.totp && (how === 'totp' || how === 'backup') ? newTrust(u, req) : undefined;
+    logEvent('login', { u, ip, info: [how === 'totp' ? 'z kodem 2FA' : how === 'backup' ? `kodem zapasowym (zostało ${u.totp.backup.length})` : how === 'recovery' ? '2FA wyłączone kluczem odzyskiwania' : how === 'trusted' ? 'zapamiętane urządzenie (bez kodu 2FA)' : '', trust ? `urządzenie zapamiętane na ${TRUST_DAYS} dni` : ''].filter(Boolean).join(', ') });
+    u.lastSeen = new Date().toISOString(); saveUsers(); markActive(u.id);
+    // panel administratora prosi o krótszą sesję (1 dzień, albo 30 dni z „zapamiętaj mnie”)
+    const days = Number.isInteger(b.days) && b.days >= 1 && b.days <= SESSION_DAYS ? b.days : SESSION_DAYS;
+    return { token: newSession(u, req, days), user: pub(u), trust };
+  }
+
+  if (path === '/logout' && method === 'POST') { if (sessKey && db.sessions[sessKey]) { delete db.sessions[sessKey]; saveSessions(true); } return { ok: true }; }
+  if (path === '/me' && method === 'GET') return { user: pub(needUser()), sessions: Object.values(db.sessions).filter((s) => s.uid === me.id && s.exp > Date.now()).length };
+  // wyloguj wszystkie urządzenia (także to)
+  if (path === '/logout-all' && method === 'POST') { needUser(); killSessions(me.id); logEvent('logout_all', { u: me, ip }); return { ok: true }; }
+
+  // adres e-mail do potwierdzeń (opcjonalny)
+  if (path === '/me/email' && method === 'POST') {
+    needUser();
+    if (limited(`mail:${me.id}`, 5, 3600e3)) fail(429, 'Za dużo prób – spróbuj za godzinę.');
+    const b = await readBody(req);
+    if (isPending(me) && !String(b.email || '').trim()) fail(400, 'Konto czeka na potwierdzenie – podaj adres e-mail.');
+    const has = setEmail(me, b.email);
+    logEvent('email', { u: me, ip, info: has ? 'ustawiony' : 'usunięty' });
+    if (b.lang) me.lang = mailLang(b.lang);
+    if (has && !me.emailVerified && mailOn()) await sendVerify(me, { welcome: isPending(me) }).catch(() => fail(502, 'Nie udało się wysłać e-maila – sprawdź adres albo spróbuj później.'));
+    return { user: pub(me), sent: has && !me.emailVerified && mailOn() };
+  }
+
+  // ----- weryfikacja dwuetapowa: tylko właściciel konta (hasło + kod); administrator nie ma tu nic do zrobienia -----
+  if (path.startsWith('/me/2fa/') && method === 'POST') {
+    needUser();
+    if (limited(`2fa:${me.id}`, 15, 900e3)) fail(429, 'Za dużo prób – odczekaj 15 minut.');
+    const b = await readBody(req);
+    const needPw = async () => { if (me.kdf !== 1 || !(await checkPw(me, String(b.auth || '')))) fail(403, 'Hasło jest niepoprawne.'); };
+    // 1. nowy sekret: aplikacja pokazuje go jako kod QR / link otpauth; działa dopiero po wpisaniu pierwszego kodu
+    if (path === '/me/2fa/setup') {
+      await needPw();
+      if (me.totp) fail(400, 'Weryfikacja dwuetapowa jest już włączona.');
+      const secret = b32enc(randomBytes(20));
+      me.totpSetup = { secret, exp: Date.now() + 15 * 60e3 }; saveUsers();
+      const label = encodeURIComponent(`Floorsio:${me.login}`);
+      return { secret, uri: `otpauth://totp/${label}?secret=${secret}&issuer=Floorsio&algorithm=SHA1&digits=6&period=30` };
+    }
+    // 2. pierwszy kod z aplikacji potwierdza, że telefon ma sekret → 2FA włączone, kody zapasowe, inne urządzenia wylogowane
+    if (path === '/me/2fa/enable') {
+      if (me.totp) fail(400, 'Weryfikacja dwuetapowa jest już włączona.');
+      const st = me.totpSetup;
+      if (!st || st.exp < Date.now()) fail(400, 'Minął czas na dodanie konta do aplikacji – zacznij od nowa.');
+      const step = totpMatch(st.secret, String(b.code || '').replace(/\s/g, ''));
+      if (!step) fail(400, 'Zły kod. Sprawdź, czy zegar w telefonie jest ustawiony automatycznie, i wpisz aktualny kod.');
+      const codes = newBackupCodes();
+      me.totp = { secret: st.secret, since: new Date().toISOString(), last: step, backup: backupHashes(me, codes) };
+      delete me.totpSetup; saveUsers();
+      killSessions(me.id, sessKey);
+      logEvent('2fa_on', { u: me, ip });
+      return { user: pub(me), backup: codes };
+    }
+    if (!me.totp) fail(400, 'Weryfikacja dwuetapowa nie jest włączona.');
+    // zapomnij zapamiętane urządzenia – odbiera wygodę, nie dostęp, więc bez hasła
+    if (path === '/me/2fa/forget') {
+      me.totp.trusted = []; saveUsers();
+      logEvent('2fa_forget', { u: me, ip });
+      return { user: pub(me) };
+    }
+    // wyłączenie i nowe kody zapasowe: hasło + aktualny kod (z aplikacji albo zapasowy)
+    if (path === '/me/2fa/disable' || path === '/me/2fa/backup') {
+      await needPw();
+      if (!check2fa(me, b.code)) fail(403, 'Zły kod. Wpisz aktualny kod z aplikacji albo kod zapasowy.');
+      if (path === '/me/2fa/disable') {
+        delete me.totp; saveUsers();
+        logEvent('2fa_off', { u: me, ip });
+        return { user: pub(me) };
+      }
+      const codes = newBackupCodes();
+      me.totp.backup = backupHashes(me, codes); saveUsers();
+      logEvent('2fa_backup', { u: me, ip });
+      return { user: pub(me), backup: codes };
+    }
+    fail(404, 'Nie ma takiej funkcji.');
+  }
+
+  if (path === '/password' && method === 'POST') {
+    needUser();
+    if (limited(`pw:${me.id}`, 10, 900e3)) fail(429, 'Za dużo prób – odczekaj 15 minut.');
+    const b = await readBody(req);
+    if (me.kdf !== 1 || !(await checkPw(me, String(b.oldAuth || '')))) fail(403, 'Obecne hasło jest niepoprawne.');
+    Object.assign(me, await hashPw(needAuth(b.auth)), { kdf: 1 });
+    // klucz odzyskiwania: telefon przesyła klucz danych zaszyfrowany na nowo; bez tego dotychczasowy przestaje działać
+    if (me.recovery) { if (validWrapped(b.wrapped)) me.recovery.wrapped = cleanWrapped(b.wrapped); else delete me.recovery; }
+    saveUsers();
+    killSessions(me.id, sessKey);
+    logEvent('password', { u: me, ip });
+    return { ok: true, recovery: !!me.recovery };
+  }
+
+  // klucz odzyskiwania: serwer zna tylko skrót klucza i zaszyfrowany (w telefonie) klucz danych
+  if (path === '/recovery' && method === 'POST') {
+    needUser();
+    if (limited(`rec:${me.id}`, 10, 900e3)) fail(429, 'Za dużo prób – odczekaj 15 minut.');
+    const b = await readBody(req);
+    if (me.kdf !== 1 || !(await checkPw(me, String(b.auth || '')))) fail(403, 'Hasło jest niepoprawne.');
+    if (!AUTH_RE.test(String(b.recAuth || '')) || !validWrapped(b.wrapped)) fail(400, 'Błędne dane klucza odzyskiwania.');
+    me.recovery = { ...(await hashPw(b.recAuth)), wrapped: cleanWrapped(b.wrapped), created: new Date().toISOString() };
+    saveUsers(); logEvent('recovery_key', { u: me, ip });
+    return { user: pub(me) };
+  }
+  // nie pamiętam hasła: login + klucz odzyskiwania → nowe hasło; dane odszyfrowuje telefon
+  if (path === '/recover' && method === 'POST') {
+    const b = await readBody(req);
+    const login = cleanLogin(b.login);
+    if (limited(`recover:${ip}`, 10, 3600e3) || limited(`recover:${login}`, 5, 3600e3)) fail(429, 'Za dużo prób – spróbuj za godzinę.');
+    const recAuth = String(b.recAuth || '');
+    const u = db.users.find((x) => x.login === login);
+    let ok = false;
+    if (u?.recovery?.wrapped && AUTH_RE.test(recAuth)) {
+      const { hash } = await hashPw(recAuth, u.recovery.salt);
+      const a = Buffer.from(hash, 'base64'), c = Buffer.from(u.recovery.hash, 'base64');
+      ok = a.length === c.length && timingSafeEqual(a, c);
+    } else await hashPw('x');
+    if (!ok) { logEvent('recover_fail', { u, ip, info: u ? 'zły klucz' : 'nieznany login' }); fail(401, 'Zły login lub klucz odzyskiwania.'); }
+    if (u.blocked) fail(403, 'Konto jest zablokowane – skontaktuj się z administratorem.');
+    if (!validWrapped(b.wrapped)) fail(400, 'Błędne dane klucza odzyskiwania.');
+    const old = u.recovery.wrapped;
+    Object.assign(u, await hashPw(needAuth(b.auth)), { kdf: 1 });
+    u.recovery.wrapped = cleanWrapped(b.wrapped);
+    killSessions(u.id);
+    u.lastSeen = new Date().toISOString(); saveUsers(); markActive(u.id);
+    hits.delete(`recover:${login}`);
+    logEvent('recover', { u, ip });
+    return { token: newSession(u, req), user: pub(u), oldWrapped: old };
+  }
+
+  // usunięcie własnego konta (wymóg Google Play): konto, zaszyfrowane dane, sesje – od razu
+  if (path === '/me/delete' && method === 'POST') {
+    needUser();
+    if (limited(`del:${me.id}`, 10, 900e3)) fail(429, 'Za dużo prób – odczekaj 15 minut.');
+    const b = await readBody(req);
+    if (me.kdf !== 1 || !(await checkPw(me, String(b.auth || '')))) fail(403, 'Hasło jest niepoprawne.');
+    if (me.role === 'admin' && !db.users.some((x) => x.id !== me.id && x.role === 'admin' && !x.blocked)) fail(400, 'Jesteś jedynym administratorem serwera – najpierw nadaj komuś uprawnienia administratora.');
+    db.users = db.users.filter((x) => x !== me); saveUsers(); killSessions(me.id);
+    try { unlinkSync(fpath(stateFile(me.id))); } catch { /* brak danych */ }
+    for (const a of Object.values(db.activity)) { const i = a.indexOf(me.id); if (i >= 0) a.splice(i, 1); }
+    saveActivity();
+    logEvent('self_delete', { u: me, ip });
+    return { ok: true };
+  }
+
+  if (path === '/state') {
+    needUser();
+    // konto bez potwierdzonego e-maila jeszcze nie działa – ani zapis, ani odczyt zleceń
+    if (isPending(me)) throw Object.assign(new HttpError(403, `Potwierdź adres e-mail – link wysłaliśmy na ${me.email}. Konto zacznie działać po kliknięciu linku.`), { body: { verify: true } });
+    if (method === 'GET') return getState(me.id);
+    if (method === 'PUT') return saveStateReq(me, await readBody(req));
+  }
+
+
+  // ----- administrator -----
+  if (path.startsWith('/admin/')) {
+    needAdmin();
+    const q = new URL(req.url, 'http://x').searchParams;
+    if (path === '/admin/overview' && method === 'GET') return overview();
+    if (path === '/admin/metrics' && method === 'GET') return metrics(q.get('range'));
+    if (path === '/admin/settings') {
+      if (method === 'PUT') {
+        const b = await readBody(req);
+        const ch = [];
+        const regMax = b.regDayMax === undefined ? undefined : Number(b.regDayMax);
+        if (regMax !== undefined && (!Number.isInteger(regMax) || regMax < 0 || regMax > 10000)) fail(400, 'Limit kont na dobę: liczba od 0 do 10000 (0 = bez limitu).');
+        if (regMax !== undefined && regMax !== regDayMax()) { db.settings.regDayMax = regMax; ch.push(regMax ? `limit nowych kont: ${regMax} na dobę` : 'limit nowych kont wyłączony'); }
+        if (typeof b.registrationOpen === 'boolean' && b.registrationOpen !== !!db.settings.registrationOpen) { db.settings.registrationOpen = b.registrationOpen; ch.push(`rejestracja ${b.registrationOpen ? 'otwarta' : 'zamknięta'}`); }
+        if (typeof b.requireEmail === 'boolean' && b.requireEmail !== !!db.settings.requireEmail) { db.settings.requireEmail = b.requireEmail; ch.push(`potwierdzanie e-mailem ${b.requireEmail ? 'włączone' : 'wyłączone'}`); }
+        if (typeof b.mailEnabled === 'boolean' && b.mailEnabled !== !!db.settings.mailEnabled) { db.settings.mailEnabled = b.mailEnabled; ch.push(`e-maile ${b.mailEnabled ? 'włączone' : 'wyłączone'}`); }
+        if (typeof b.donateUrl === 'string') {
+          const d = b.donateUrl.trim();
+          if (d && (!/^https:\/\/[^\s<>"']{4,300}$/.test(d) || d.length > 300)) fail(400, 'Link musi zaczynać się od https://');
+          if (d !== (db.settings.donateUrl || '')) ch.push(d ? `link wsparcia: ${d}` : 'link wsparcia usunięty');
+          db.settings.donateUrl = d;
+        }
+        saveSettings();
+        if (ch.length) logEvent('settings', { by: me, ip, info: ch.join(', ') });
+      }
+      return { ...db.settings, regDayMax: regDayMax() };
+    }
+    // poczta: rekordy DNS, ostatnie wysyłki, wiadomość testowa (wysyłka zawsze z naszego serwera)
+    if (path === '/admin/mail' && method === 'GET') return { from: mailFrom(), domain: MAIL_DOMAIN, enabled: mailOn(), dns: mailDns(), log: mailLog.slice().reverse() };
+    if (path === '/admin/mail/test' && method === 'POST') {
+      if (limited(`mailtest:${me.id}`, 20, 3600e3)) fail(429, 'Za dużo testów – spróbuj za godzinę.');
+      const b = await readBody(req);
+      const to = String(b.to || me.email || '').trim();
+      if (!EMAIL_RE.test(to)) fail(400, 'Podaj poprawny adres e-mail do testu.');
+      let r;
+      try { r = await sendMail(to, 'Floorsio – test poczty', `Test wysyłki z ${mailFrom()}. Jeśli to czytasz, poczta działa.`, mailLayout({ title: 'Poczta działa', pre: 'Test wysyłki z serwera Floorsio', body: `<p style="margin:0 0 24px">Ta wiadomość przyszła z <b>${esc(mailFrom())}</b> – prosto z Twojego serwera. Jeśli ją czytasz, wysyłka działa.</p>`, foot: `Floorsio · ${esc(SITE_URL)}` }), 'test'); }
+      catch (e) { fail(502, `Nie udało się wysłać: ${String(e.message).slice(0, 300)}`); }
+      return { ok: true, via: r.host, resp: r.resp };
+    }
+    // ----- skrzynka (mini-klient poczty), zgłoszenia, licznik do dzwonka w aplikacji -----
+    const mb = async (fn) => { try { return await imap.use(fn); } catch (e) { if (e instanceof HttpError) throw e; fail(502, String(e.message).slice(0, 300)); } };
+    const folderQ = (v) => { const s = String(v || 'INBOX'); if (/[\r\n\0]/.test(s) || s.length > 300) fail(400, 'Niepoprawny folder.'); return s; };
+    const uidQ = (v) => { const n = +v; if (!Number.isInteger(n) || n < 1) fail(400, 'Niepoprawny numer wiadomości.'); return n; };
+    if (path === '/admin/notify' && method === 'GET') return { feedback: db.feedback.filter((x) => x.status === 'new').length, errors: db.errors.filter((x) => x.status === 'new').length, mail: await inboxUnseen(q.get('fresh') === '1'), mailbox: !!mbox };
+    if (path === '/admin/inbox' && method === 'GET') {
+      const local = localMailOn() ? { email: LOCAL_BOX(), host: MAIL_DOMAIN, imapPort: 993, smtpPort: 465, ...(await mxStatus()), dns: mailDns().filter((d) => d.type !== 'TXT' || d.value.startsWith('v=spf1')) } : null;
+      return { config: mboxPub(), contact: CONTACT(), local };
+    }
+    // skrzynka na tym serwerze: panel ustawia hasło w pliku Dovecota (SHA512-CRYPT) i od razu się nią łączy
+    if (path === '/admin/inbox/local' && method === 'PUT') {
+      if (!localMailOn()) fail(400, 'Na serwerze nie ma jeszcze serwera poczty (deploy/poczta-serwer.sh).');
+      const b = await readBody(req);
+      const email = LOCAL_BOX();
+      let pass = typeof b.pass === 'string' ? b.pass : '';
+      const keep = !pass && mbox?.local && mbox.user === email;
+      if (keep) pass = mbox.pass;
+      if (pass.length < 12) fail(400, 'Hasło skrzynki: co najmniej 12 znaków.');
+      if (pass.length > 200 || /[\x00-\x1f\x7f]/.test(pass)) fail(400, 'Niepoprawne hasło.');
+      if (!keep) {
+        const lines = readFileSync(LOCAL_MAIL_USERS, 'utf8').split('\n').filter((l) => l.trim() && !l.toLowerCase().startsWith(`${email}:`));
+        lines.push(`${email}:{SHA512-CRYPT}${sha512crypt(pass)}::::::`);
+        writeFileSync(LOCAL_MAIL_USERS, `${lines.join('\n')}\n`);
+      }
+      const [host, port] = LOCAL_IMAP.split(':');
+      const next = { email, name: String(b.name ?? mbox?.name ?? 'Floorsio').trim().slice(0, 80), imapHost: host, imapPort: +port || 993, user: email, pass,
+        signature: String(b.signature ?? mbox?.signature ?? '').slice(0, 1000), local: true };
+      const test = new Imap({ host: next.imapHost, port: next.imapPort, user: email, pass });
+      try { await test.open(); } catch (e) { fail(502, `Hasło zapisane, ale serwer poczty nie przyjął logowania: ${String(e.message).replace(/^Poczta: /, '').slice(0, 200)}`); } finally { test.logout(); }
+      mbox = next; saveMbox(); imap.reset(); unseenCache = { t: 0, n: null };
+      logEvent('mailbox', { by: me, ip, info: `${email} na tym serwerze${keep ? '' : ' – nowe hasło'}` });
+      return { config: mboxPub() };
+    }
+    if (path === '/admin/inbox/config' && method === 'PUT') {
+      const b = await readBody(req);
+      const host = (v, d) => { const x = String(v || d).trim().toLowerCase(); if (!HOST_RE.test(x) || x.length > 200) fail(400, 'Niepoprawny adres serwera poczty.'); return x; };
+      const port = (v, d) => { const x = +(v || d); if (!Number.isInteger(x) || x < 1 || x > 65535) fail(400, 'Niepoprawny port.'); return x; };
+      const email = String(b.email || '').trim().toLowerCase();
+      if (!EMAIL_RE.test(email)) fail(400, 'Podaj adres skrzynki, np. contact@floorsio.pl');
+      if (email.split('@')[1] !== MAIL_DOMAIN) fail(400, `Skrzynka musi być w domenie ${MAIL_DOMAIN} – poczta wychodzi z naszego serwera i tylko dla tej domeny ma SPF i DKIM.`);
+      const user = String(b.user || email).trim().slice(0, 200);
+      const next = { email, name: String(b.name ?? 'Floorsio').trim().slice(0, 80), imapHost: host(b.imapHost, 'ssl0.ovh.net'), imapPort: port(b.imapPort, 993),
+        user,
+        pass: typeof b.pass === 'string' && b.pass ? b.pass : mbox && mbox.user === user ? mbox.pass : '', signature: String(b.signature || '').slice(0, 1000) };
+      if (!next.pass) fail(400, 'Podaj hasło skrzynki.');
+      if (next.pass.length > 300) fail(400, 'Za długie hasło.');
+      const test = new Imap({ host: next.imapHost, port: next.imapPort, user: next.user, pass: next.pass });
+      try { await test.open(); } catch (e) { fail(400, `Nie udało się połączyć ze skrzynką: ${String(e.message).replace(/^Poczta: /, '').slice(0, 200)}`); } finally { test.logout(); }
+      mbox = next; saveMbox(); imap.reset(); unseenCache = { t: 0, n: null };
+      logEvent('mailbox', { by: me, ip, info: `${next.email} (${next.imapHost})` });
+      return { config: mboxPub() };
+    }
+    if (path === '/admin/inbox/config' && method === 'DELETE') {
+      if (mbox) logEvent('mailbox', { by: me, ip, info: `odłączono ${mbox.email}` });
+      mbox = null; saveMbox(); imap.reset(); unseenCache = { t: 0, n: null };
+      return { config: null };
+    }
+    if (path === '/admin/inbox/folders' && method === 'GET') {
+      return { folders: await mb(async (c) => { const list = await folderList(c); const out = []; for (const f of list) out.push({ path: f.path, name: f.name, role: f.role, ...(await c.status(f.path).catch(() => ({ total: 0, unseen: 0 }))) }); return out; }) };
+    }
+    if (path === '/admin/inbox/list' && method === 'GET') {
+      const folder = folderQ(q.get('folder')), page = Math.max(1, Math.floor(+q.get('page') || 1)), query = String(q.get('q') || '').trim().slice(0, 100);
+      return mb(async (c) => {
+        await c.select(folder);
+        const uids = await c.search(query);
+        const per = 40, pages = Math.max(1, Math.ceil(uids.length / per)), slice = uids.slice((page - 1) * per, page * per);
+        const rows = new Map((await c.fetch(slice, '(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[HEADER.FIELDS (FROM TO SUBJECT DATE CONTENT-TYPE)])')).map((r) => [+r.UID, r]));
+        const messages = slice.filter((u) => rows.has(u)).map((u) => {
+          const r = rows.get(u), hs = headerSummary(rawOf(r.BODY)), flags = (r.FLAGS || []).map(String), idate = Date.parse(String(r.INTERNALDATE || '').replace(/^(\d+)-(\w+)-(\d+)/, '$1 $2 $3'));
+          return { uid: u, ...hs, date: hs.date || (Number.isFinite(idate) ? new Date(idate).toISOString() : null), size: +r['RFC822.SIZE'] || 0,
+            seen: flags.includes('\\Seen'), flagged: flags.includes('\\Flagged'), answered: flags.includes('\\Answered') };
+        });
+        return { folder, total: uids.length, page, pages, messages };
+      });
+    }
+    if ((path === '/admin/inbox/msg' || path === '/admin/inbox/att') && method === 'GET') {
+      const folder = folderQ(q.get('folder')), uid = uidQ(q.get('uid'));
+      return mb(async (c) => {
+        await c.select(folder);
+        const [s] = await c.fetch([uid], '(UID RFC822.SIZE FLAGS)');
+        if (!s) fail(404, 'Nie ma już tej wiadomości (może została przeniesiona).');
+        if (+s['RFC822.SIZE'] > 40 * 1048576) fail(413, 'Wiadomość jest za duża do otwarcia w panelu – otwórz ją w poczcie dostawcy.');
+        const [r] = await c.fetch([uid], '(UID BODY.PEEK[])');
+        const m = parseMessage(rawOf(r?.BODY));
+        if (path === '/admin/inbox/att') {
+          const a = m.atts.find((x) => x.id === +q.get('id'));
+          if (!a) fail(404, 'Nie ma takiego załącznika.');
+          return { name: a.name, type: a.type, data: a.data.toString('base64') };
+        }
+        const flags = (s.FLAGS || []).map(String);
+        if (!flags.includes('\\Seen')) { await c.store(uid, '+', '\\Seen'); unseenCache.t = 0; }
+        const { atts, ...rest } = m;
+        return { uid, folder, ...rest, atts: atts.filter((a) => !a.embedded).map(({ id, name, type, size }) => ({ id, name, type, size })),
+          flagged: flags.includes('\\Flagged'), answered: flags.includes('\\Answered') };
+      });
+    }
+    if (path === '/admin/inbox/flag' && method === 'POST') {
+      const b = await readBody(req); const folder = folderQ(b.folder), uid = uidQ(b.uid);
+      return mb(async (c) => {
+        await c.select(folder);
+        if (typeof b.seen === 'boolean') await c.store(uid, b.seen ? '+' : '-', '\\Seen');
+        if (typeof b.flagged === 'boolean') await c.store(uid, b.flagged ? '+' : '-', '\\Flagged');
+        unseenCache.t = 0;
+        return { ok: true };
+      });
+    }
+    if (path === '/admin/inbox/move' && method === 'POST') {
+      const b = await readBody(req); const folder = folderQ(b.folder), uid = uidQ(b.uid);
+      if (!['trash', 'junk', 'inbox', 'archive', 'delete'].includes(b.to)) fail(400, 'Niepoprawny cel.');
+      return mb(async (c) => {
+        const dest = b.to === 'delete' ? null : await folderByRole(c, b.to, { trash: 'Trash', archive: 'Archive' }[b.to] || '');
+        if (b.to !== 'delete' && !dest) fail(400, b.to === 'junk' ? 'Ta skrzynka nie ma folderu Spam.' : 'Nie znaleziono folderu.');
+        await c.select(folder);
+        if (b.to === 'delete' || dest === folder) await c.expunge(uid); else await c.move(uid, dest);
+        unseenCache.t = 0;
+        return { ok: true, deleted: b.to === 'delete' || dest === folder };
+      });
+    }
+    if (path === '/admin/inbox/send' && method === 'POST') {
+      if (!mbox) fail(400, 'Najpierw ustaw skrzynkę.');
+      if (limited(`mbsend:${me.id}`, 120, 3600e3)) fail(429, 'Za dużo wysyłek – spróbuj za godzinę.');
+      const b = await readBody(req);
+      const addrs = (v) => parseAddrs(String(Array.isArray(v) ? v.join(',') : v || '').replace(/;/g, ',')).map((a) => { if (!EMAIL_RE.test(a.email)) fail(400, `Niepoprawny adres: ${a.email.slice(0, 80)}`); return a; });
+      const raw0 = String(Array.isArray(b.to) ? b.to.join(',') : b.to || '') + String(b.cc || '') + String(b.bcc || '');
+      const to = addrs(b.to), cc = addrs(b.cc), bcc = addrs(b.bcc);
+      if (!to.length && !cc.length && !bcc.length) fail(400, raw0.trim() ? 'Niepoprawny adres adresata.' : 'Podaj adresata.');
+      if (to.length + cc.length + bcc.length > 50) fail(400, 'Najwyżej 50 adresatów.');
+      const subject = String(b.subject || '').slice(0, 300), text = String(b.text || '').slice(0, 200000);
+      const atts = []; let total = 0;
+      for (const a of (Array.isArray(b.attachments) ? b.attachments : []).slice(0, 20)) {
+        const data = Buffer.from(String(a.data || ''), 'base64'); total += data.length;
+        atts.push({ name: String(a.name || 'plik'), type: String(a.type || ''), data });
+      }
+      return mb(async (c) => {
+        let inReplyTo = '', references = '';
+        const src = b.reply || b.forward;
+        if (src) {
+          await c.select(folderQ(src.folder));
+          const [r] = await c.fetch([uidQ(src.uid)], '(UID BODY.PEEK[])');
+          if (r) {
+            const m = parseMessage(rawOf(r.BODY));
+            if (b.reply && m.messageId) { inReplyTo = m.messageId; references = `${m.references} ${m.messageId}`.trim().split(/\s+/).slice(-20).join(' '); }
+            if (b.forward) for (const id of Array.isArray(b.forward.atts) ? b.forward.atts : []) { const a = m.atts.find((x) => x.id === +id); if (a) { atts.push(a); total += a.size; } }
+          }
+        }
+        if (total > 20 * 1048576) fail(413, 'Załączniki razem mogą mieć najwyżej 20 MB.');
+        const clean = stripInternal(text); // klient nie może dostać danych technicznych zgłoszenia ani linku do panelu
+        const msg = buildMessage({ from: { name: mbox.name, email: mbox.email }, to, cc, subject, text: clean, html: replyMail(clean, { site: SITE_URL, contact: mbox.email }), inReplyTo, references, attachments: atts, domain: MAIL_DOMAIN });
+        const raw = dkimWrap(msg.headers, msg.body);
+        const rcpt = [...to, ...cc, ...bcc].map((a) => a.email);
+        // wysyłka z naszego serwera prosto do serwerów odbiorców; skrzynka w OVH służy tylko do odbioru i kopii w Wysłanych
+        const failed = await sendToAll(rcpt, raw, mbox.email);
+        if (failed.length === new Set(rcpt.map((a) => a.split('@')[1].toLowerCase())).size) fail(502, `Nie wysłano: ${failed[0].error}`);
+        let saved = true;
+        try { const sent = await folderByRole(c, 'sent', 'Sent'); await c.append(sent, (bcc.length ? `Bcc: ${bcc.map(fmtAddr).join(', ')}\r\n` : '') + raw, '\\Seen'); } catch { saved = false; }
+        if (b.reply) try { await c.select(folderQ(b.reply.folder)); await c.store(uidQ(b.reply.uid), '+', '\\Answered'); } catch { /* oryginał mógł zniknąć */ }
+        logEvent('mail_send', { by: me, ip, info: `${rcpt.length === 1 ? `do *@${rcpt[0].split('@')[1]}` : `do ${rcpt.length} adresatów`}${b.reply ? ' (odpowiedź)' : b.forward ? ' (przekazanie)' : ''}` });
+        return { ok: true, saved, failed: failed.map((f) => `*@${f.dom}: ${f.error}`) };
+      });
+    }
+    if (path === '/admin/feedback' && method === 'GET') return { items: db.feedback.slice().reverse() };
+    if (path === '/admin/errors' && method === 'GET' && purgeErrors()) saveErrors();
+    if (path === '/admin/errors' && method === 'GET') return { items: db.errors.slice().sort((a, b) => (a.last < b.last ? 1 : -1)) };
+    const em = path.match(/^\/admin\/errors\/([a-f0-9]{12})$/);
+    if (em) {
+      const g = db.errors.find((x) => x.key === em[1]); if (!g) fail(404, 'Nie ma takiego błędu.');
+      if (method === 'PATCH') { const b = await readBody(req); if (b.status === 'done') { g.status = 'done'; g.doneVers = [...g.vers]; } else if (b.status === 'new') g.status = 'new'; saveErrors(); return { ok: true }; }
+      if (method === 'DELETE') { db.errors = db.errors.filter((x) => x !== g); saveErrors(); return { ok: true }; }
+    }
+    if (path === '/admin/errors' && method === 'DELETE') { db.errors = db.errors.filter((x) => x.status === 'new'); saveErrors(); return { ok: true }; }
+    const fm = path.match(/^\/admin\/feedback\/([A-Za-z0-9_-]{4,20})$/);
+    if (fm) {
+      const fb = db.feedback.find((x) => x.id === fm[1]); if (!fb) fail(404, 'Nie ma takiego zgłoszenia.');
+      if (method === 'PATCH') { const b = await readBody(req); if (b.status === 'new' || b.status === 'done') fb.status = b.status; saveFeedback(); return { item: fb }; }
+      if (method === 'DELETE') { db.feedback = db.feedback.filter((x) => x !== fb); saveFeedback(); return { ok: true }; }
+    }
+    if (path === '/admin/stats' && method === 'GET') return adminStats();
+    if (path === '/admin/events' && method === 'GET') {
+      const type = q.get('type') || '', who = (q.get('q') || '').trim().toLowerCase(), before = q.get('before') || '';
+      const limit = Math.min(Math.max(+q.get('limit') || 200, 1), 1000);
+      const out = [];
+      for (let i = db.events.length - 1; i >= 0 && out.length < limit; i--) {
+        const e = db.events[i];
+        if (before && e.t >= before) continue;
+        if (type && !(type === 'security' ? SECURITY_EVENTS.has(e.type) : type === 'admin' ? !!e.by || ADMIN_EVENTS.has(e.type) : e.type === type)) continue;
+        if (who && !`${e.login || ''} ${e.by || ''} ${e.info} ${e.ip || ''}`.toLowerCase().includes(who)) continue;
+        out.push(e);
+      }
+      return { events: out, total: db.events.length };
+    }
+    if (path === '/admin/invites' && method === 'GET') {
+      const now = Date.now();
+      for (const [k, v] of Object.entries(db.invites)) if (v.exp < now) delete db.invites[k];
+      const byLogin = (id) => db.users.find((u) => u.id === id)?.login || '';
+      return { invites: Object.values(db.invites).map(({ id, name, role, created, exp, by }) => ({ id, name, role, created, exp: new Date(exp).toISOString(), by: byLogin(by) })) };
+    }
+    if (path === '/admin/invites' && method === 'POST') {
+      const b = await readBody(req);
+      const token = randomBytes(18).toString('base64url');
+      const days = Math.min(Math.max(+b.days || INVITE_DAYS, 1), 30);
+      const inv = { id: randomBytes(6).toString('base64url'), name: String(b.name || '').trim().slice(0, 80), role: b.role === 'admin' ? 'admin' : 'user', created: new Date().toISOString(), exp: Date.now() + days * 864e5, by: me.id };
+      db.invites[sha(token)] = inv; saveInvites();
+      logEvent('invite', { by: me, ip, info: `${inv.name || 'bez nazwy'} (${inv.role === 'admin' ? 'administrator' : 'użytkownik'}, ${days} dni)` });
+      return { token, id: inv.id, exp: new Date(inv.exp).toISOString() };
+    }
+    const im = path.match(/^\/admin\/invites\/([A-Za-z0-9_-]+)$/);
+    if (im && method === 'DELETE') {
+      for (const [k, v] of Object.entries(db.invites)) if (v.id === im[1]) { delete db.invites[k]; logEvent('invite_revoke', { by: me, ip, info: v.name || 'bez nazwy' }); }
+      saveInvites(); return { ok: true };
+    }
+    if (path === '/admin/users' && method === 'GET') {
+      const now = Date.now();
+      return { users: db.users.map((u) => ({ ...pub(u), ...stats(u), sessions: Object.values(db.sessions).filter((s) => s.uid === u.id && s.exp > now).length, self: u.id === me.id })) };
+    }
+    if (path === '/admin/users' && method === 'POST') {
+      const b = await readBody(req); const login = cleanLogin(b.login);
+      validNew(login, b.auth);
+      if (b.email && !EMAIL_RE.test(String(b.email).trim())) fail(400, 'Niepoprawny adres e-mail.');
+      const u = await createUser({ login, auth: b.auth, name: b.name, role: b.role });
+      if (b.email) setEmail(u, b.email);
+      logEvent('user_create', { u, by: me, ip, info: u.role === 'admin' ? 'administrator' : '' });
+      return { user: pub(u) };
+    }
+    const m = path.match(/^\/admin\/users\/([A-Za-z0-9_-]+)(\/[a-z]+)?(?:\/([A-Za-z0-9_-]{16}))?$/);
+    if (m) {
+      const u = db.users.find((x) => x.id === m[1]); if (!u) fail(404, 'Nie ma takiego użytkownika.');
+      const sub = m[2] || '';
+      const otherAdmins = () => db.users.some((x) => x.id !== u.id && x.role === 'admin' && !x.blocked);
+      if (sub === '' && method === 'GET' && !m[3]) {
+        const now = Date.now();
+        const sessions = Object.entries(db.sessions).filter(([, s]) => s.uid === u.id && s.exp > now)
+          .map(([k, s]) => ({ id: k.slice(0, 16), created: new Date(s.created).toISOString(), seen: new Date(s.seen || s.created).toISOString(), exp: new Date(s.exp).toISOString(), ua: s.ua || '', current: k === sessKey }))
+          .sort((a, b) => (a.seen < b.seen ? 1 : -1));
+        const days = []; for (let i = 29; i >= 0; i--) { const d = new Date(now - i * 864e5).toISOString().slice(0, 10); days.push({ d, on: (db.activity[d] || []).includes(u.id) }); }
+        const events = db.events.filter((e) => e.uid === u.id).slice(-60).reverse();
+        return { user: { ...pub(u), ...stats(u), recoveryCreated: u.recovery?.created || null, self: u.id === me.id, months: u.stats?.months || {} }, sessions, days, events };
+      }
+      if (sub === '' && method === 'PATCH') {
+        const b = await readBody(req);
+        const ch = [];
+        if (typeof b.name === 'string' && b.name.trim().slice(0, 80) !== (u.name || '')) { u.name = b.name.trim().slice(0, 80); ch.push(`nazwa: ${u.name || '–'}`); }
+        if ((b.role === 'admin' || b.role === 'user') && b.role !== u.role) {
+          if (b.role === 'user' && !otherAdmins()) fail(400, 'Musi zostać przynajmniej jeden administrator.');
+          u.role = b.role; ch.push(b.role === 'admin' ? 'nadano uprawnienia administratora' : 'odebrano uprawnienia administratora');
+        }
+        if (typeof b.blocked === 'boolean' && b.blocked !== !!u.blocked) {
+          if (b.blocked && u.id === me.id) fail(400, 'Nie możesz zablokować samego siebie.');
+          if (b.blocked && u.role === 'admin' && !otherAdmins()) fail(400, 'Musi zostać przynajmniej jeden administrator.');
+          u.blocked = b.blocked; if (b.blocked) killSessions(u.id);
+          ch.push(b.blocked ? 'zablokowano' : 'odblokowano');
+        }
+        if (typeof b.email === 'string' && b.email.trim().toLowerCase() !== (u.email || '')) { const has = setEmail(u, b.email); ch.push(has ? 'zmieniono e-mail' : 'usunięto e-mail'); }
+        if (b.emailVerified === true && u.email && !u.emailVerified) { u.emailVerified = true; delete u.pending; delete u.emailTok; delete u.emailTokExp; ch.push('e-mail potwierdzony ręcznie'); }
+        saveUsers();
+        if (ch.length) logEvent(b.blocked === true ? 'block' : b.blocked === false ? 'unblock' : 'user_edit', { u, by: me, ip, info: ch.join(', ') });
+        return { user: pub(u) };
+      }
+      if (sub === '' && method === 'DELETE') {
+        if (u.id === me.id) fail(400, 'Nie możesz usunąć własnego konta.');
+        if (u.role === 'admin' && !otherAdmins()) fail(400, 'Musi zostać przynajmniej jeden administrator.');
+        db.users = db.users.filter((x) => x !== u); saveUsers(); killSessions(u.id);
+        try { unlinkSync(fpath(stateFile(u.id))); } catch { /* brak danych */ }
+        for (const a of Object.values(db.activity)) { const i = a.indexOf(u.id); if (i >= 0) a.splice(i, 1); }
+        saveActivity();
+        logEvent('user_delete', { u, by: me, ip });
+        return { ok: true };
+      }
+      if (sub === '/password' && method === 'POST') {
+        const b = await readBody(req);
+        Object.assign(u, await hashPw(needAuth(b.auth)), { kdf: 1 }); delete u.recovery; // stary klucz odzyskiwania nie pasuje do nowego hasła
+        saveUsers(); killSessions(u.id, u.id === me.id ? sessKey : null);
+        // dane na serwerze są zaszyfrowane starym hasłem – nikt ich już nie odczyta; telefon wyśle je ponownie po zalogowaniu
+        if (getState(u.id).data) putState(u.id, null);
+        logEvent('password_reset', { u, by: me, ip });
+        return { ok: true };
+      }
+      if (sub === '/verify' && method === 'POST') {
+        if (!u.email) fail(400, 'To konto nie ma adresu e-mail.');
+        if (u.emailVerified) fail(400, 'Adres jest już potwierdzony.');
+        if (!mailOn()) fail(400, 'Wysyłanie e-maili jest wyłączone (Ustawienia).');
+        try { await sendVerify(u); } catch (e) { fail(502, `Nie udało się wysłać: ${String(e.message).slice(0, 300)}`); }
+        logEvent('verify_resend', { u, by: me, ip });
+        return { ok: true };
+      }
+      if (sub === '/sessions' && method === 'DELETE') {
+        let n = 0;
+        for (const [k, s] of Object.entries(db.sessions)) {
+          if (s.uid !== u.id || k === sessKey) continue;
+          if (m[3] && !k.startsWith(m[3])) continue;
+          delete db.sessions[k]; n++;
+        }
+        saveSessions(true);
+        logEvent('sessions_kill', { u, by: me, ip, info: m[3] ? 'jedno urządzenie' : `wszystkie urządzenia (${n})` });
+        return { ok: true, n };
+      }
+    }
+  }
+  fail(404, 'Nieznany adres API.');
+}
+/** Zapis danych: przyjmujemy wyłącznie szyfr z aplikacji (niczego z niego nie odczytujemy). */
+const B64_RE = /^[A-Za-z0-9+/]+={0,2}$/;
+function saveStateReq(u, b) {
+  const d = b?.data;
+  if (!d || d.v !== 1 || typeof d.kid !== 'string' || d.kid.length > 20 || typeof d.iv !== 'string' || d.iv.length !== 16 || typeof d.ct !== 'string' || !B64_RE.test(d.iv) || !B64_RE.test(d.ct)) fail(426, 'Zaktualizuj aplikację – nowa wersja szyfruje dane w telefonie.');
+  const cur = getState(u.id);
+  if (+b.baseRev !== cur.rev) throw Object.assign(new HttpError(409, 'Dane zmieniły się na innym urządzeniu.'), { body: cur });
+  const s = putState(u.id, { v: 1, kid: d.kid, z: d.z ? 1 : 0, iv: d.iv, ct: d.ct });
+  const st = cleanStats(b.stats); if (st) { u.stats = st; saveUsers(); }
+  return { rev: s.rev, updated: s.updated };
+}
+
+// ---------- serwer HTTP ----------
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml' };
+createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  const origin = req.headers.origin;
+  const cors = origin && ORIGINS.has(origin) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin', 'Access-Control-Allow-Headers': 'authorization, content-type, x-floorio', 'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE', 'Access-Control-Max-Age': '86400' } : {};
+  // link z e-maila: potwierdzenie adresu (strona HTML, nie JSON)
+  if (url.pathname === '/api/verify' && req.method === 'GET') {
+    const tok = url.searchParams.get('t') || '';
+    const u = tok.length >= 20 && tok.length <= 80 ? db.users.find((x) => x.emailTok && x.emailTok === sha(tok) && x.emailTokExp > Date.now()) : null;
+    const wasPending = u ? isPending(u) : false;
+    if (u) { u.emailVerified = true; delete u.pending; delete u.emailTok; delete u.emailTokExp; saveUsers(); logEvent('email_verified', { u, info: wasPending ? 'konto aktywne' : '' }); }
+    const al = String(req.headers['accept-language'] || '').toLowerCase();
+    const lang = u?.lang || (al.startsWith('uk') ? 'uk' : al.startsWith('en') ? 'en' : 'pl');
+    res.writeHead(u ? 200 : 410, { ...GONE_HEADERS });
+    return res.end(verifyPage({ lang, ok: !!u, pending: wasPending }));
+  }
+  if (url.pathname.startsWith('/api/')) {
+    if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
+    const send = (status, body) => { res.writeHead(status, { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(JSON.stringify(body)); };
+    try { send(200, await api(req, res, url.pathname.slice(4))); }
+    catch (e) {
+      if (e instanceof HttpError) send(e.status, { error: e.message, ...(e.body || {}) });
+      else { console.error(e); send(500, { error: 'Błąd serwera.' }); }
+    }
+    return;
+  }
+  const km = url.pathname.match(/^\/k\/([A-Za-z0-9_-]{8,40})\/?$/);
+  if (km && (req.method === 'GET' || req.method === 'HEAD')) { res.writeHead(410, GONE_HEADERS); return res.end(GONE_PAGE); }
+  if (!STATIC) { res.writeHead(404); return res.end(); }
+  const p = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
+  const file = join(STATIC, !p || /[/\\]$/.test(p) ? `${p}index.html` : p);
+  if (!file.startsWith(STATIC)) { res.writeHead(403); return res.end(); }
+  try { const data = await readFile(file); res.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(data); }
+  catch { res.writeHead(404); res.end('404'); }
+}).listen(PORT, HOST, () => console.log(`Monter API: http://${HOST}:${PORT}  dane: ${DATA}${STATIC ? `  pliki: ${STATIC}` : ''}`));

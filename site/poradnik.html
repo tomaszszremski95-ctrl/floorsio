@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Poradnik Floorsio</title>
+<link rel="canonical" href="https://floorsio.pl/poradnik.html">
+<meta name="description" content="Jak korzystać z Floorsio krok po kroku: pomiar pomieszczenia, ułożenie podłogi, materiały, wycena, drzwi i protokół odbioru.">
+<meta name="theme-color" content="#24211e">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="alternate" hreflang="pl" href="https://floorsio.pl/poradnik.html">
+<link rel="alternate" hreflang="uk" href="https://floorsio.pl/poradnik.html?lang=uk">
+<link rel="alternate" hreflang="en" href="https://floorsio.pl/poradnik.html?lang=en">
+<meta property="og:title" content="Poradnik Floorsio">
+<meta property="og:description" content="Jak korzystać z Floorsio krok po kroku: pomiar pomieszczenia, ułożenie podłogi, materiały, wycena, drzwi i protokół odbioru.">
+<meta property="og:image" content="img/pl-plan.webp">
+<style>
+:root {
+  --beton: #24211e; --wylewka: #2e2a26; --szew: #3d3833; --kreda: #f2ede4; --kreda-2: #bdb4a8; --dab: #c9a074;
+  --pomaranczowy: #e0742b; --miara: #2f7de1;
+  --display: "Bahnschrift", "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", system-ui, sans-serif;
+  --body: system-ui, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 20px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--beton); color: var(--kreda); font: 17px/1.6 var(--body); }
+a { color: #8fb8f0; }
+img { display: block; max-width: 100%; height: auto; }
+:focus-visible { outline: 3px solid var(--miara); outline-offset: 3px; border-radius: 6px; }
+.wrap { width: min(1120px, 100% - 40px); margin: 0 auto; }
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 18px 0; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--kreda); text-decoration: none; font: 700 22px/1 var(--display); }
+.brand svg { width: 36px; height: 36px; }
+.top-right { display: flex; align-items: center; gap: 12px; }
+.login { color: var(--kreda); font-weight: 700; text-decoration: none; padding: 9px 14px; border-radius: 10px; border: 2px solid var(--szew); font-size: 15px; white-space: nowrap; }
+.login:hover { border-color: var(--kreda-2); }
+.langs { display: flex; gap: 2px; background: var(--wylewka); border-radius: 10px; padding: 3px; }
+.langs button { border: 0; background: none; color: var(--kreda-2); font: 600 14px/1 var(--body); padding: 8px 10px; border-radius: 8px; cursor: pointer; }
+.langs button[aria-pressed="true"] { background: var(--kreda); color: var(--beton); }
+@media (max-width: 440px) { .brand-name { display: none; } .login { padding: 8px 10px; } .langs button { padding: 7px 6px; } }
+
+h1, h2 { font-family: var(--display); font-stretch: condensed; line-height: 1.05; margin: 0; }
+.intro-block { padding: 24px 0 36px; max-width: 760px; }
+h1 { font-size: clamp(44px, 7vw, 76px); }
+.lead { color: var(--kreda-2); font-size: 19px; max-width: 46ch; margin: 16px 0 0; }
+
+.layout { display: grid; gap: 28px; padding-bottom: 40px; }
+@media (min-width: 960px) { .layout { grid-template-columns: 250px 1fr; gap: 56px; } .toc { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow: auto; } }
+.toc details { background: var(--wylewka); border: 1px solid var(--szew); border-radius: 14px; padding: 6px 10px 10px; }
+.toc summary { cursor: pointer; font: 700 18px/1 var(--display); font-stretch: condensed; padding: 10px 6px; color: var(--kreda); }
+.toc ol { list-style: none; margin: 0; padding: 0; }
+.toc a { display: flex; gap: 10px; align-items: center; padding: 7px 8px; border-radius: 9px; color: var(--kreda-2); text-decoration: none; font-size: 15px; line-height: 1.25; border-left: 3px solid transparent; }
+.toc a:hover { color: var(--kreda); background: rgba(242, 237, 228, .05); }
+.toc a.on { color: var(--kreda); border-left-color: var(--pomaranczowy); background: rgba(224, 116, 43, .08); }
+.toc .n { flex: none; min-width: 24px; text-align: center; font: 700 12px/1 var(--body); font-variant-numeric: tabular-nums; color: var(--kreda-2); }
+
+/* rozdział: numer jak wymiar na planie (niebieska pigułka), zrzut ekranu w ramce telefonu */
+.ch { padding: 34px 0; border-top: 1px solid var(--szew); display: grid; gap: 26px; }
+.ch:first-child { border-top: 0; padding-top: 0; }
+@media (min-width: 760px) { .ch.has-shot { grid-template-columns: 1fr 210px; gap: 40px; align-items: start; } }
+.ch h2 { font-size: clamp(30px, 4vw, 40px); display: flex; align-items: center; gap: 14px; }
+.ch h2 .n, .end h2 .n { flex: none; background: var(--miara); color: #fff; font: 700 16px/1 var(--body); font-variant-numeric: tabular-nums; padding: 7px 12px; border-radius: 99px; }
+.intro { color: var(--kreda-2); margin: 12px 0 18px; max-width: 60ch; }
+.steps, .points { margin: 0; padding: 0; list-style: none; max-width: 64ch; }
+.steps { counter-reset: k; }
+.steps li, .points li { position: relative; padding: 0 0 14px 42px; }
+.steps li::before { counter-increment: k; content: counter(k); position: absolute; left: 0; top: 1px; width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--szew); display: grid; place-items: center; font: 700 14px/1 var(--body); color: var(--dab); font-variant-numeric: tabular-nums; }
+.points li::before { content: ""; position: absolute; left: 8px; top: .55em; width: 12px; height: 7px; border-left: 3px solid var(--dab); border-bottom: 3px solid var(--dab); transform: rotate(-45deg); }
+.steps b, .points b { color: var(--kreda); }
+/* nazwy przycisków z aplikacji – wyglądają jak przyciski, żeby łatwo je znaleźć na ekranie */
+.ui { display: inline; padding: 1px 7px; border-radius: 7px; background: #3a342e; border: 1px solid #4a433c; color: #fff; font-weight: 600; font-size: .94em; white-space: normal; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.ui.nw { white-space: nowrap; }
+.tip { margin: 8px 0 0; padding: 14px 18px; border-radius: 12px; background: var(--wylewka); border-left: 3px solid var(--pomaranczowy); max-width: 64ch; color: #e4ddd2; }
+.tip b { color: var(--kreda); }
+.shot { margin: 0; border-radius: 26px; background: #141210; padding: 6px; width: min(210px, 62vw); justify-self: center; box-shadow: 0 20px 40px rgba(0, 0, 0, .35); }
+.shot img { border-radius: 21px; aspect-ratio: 390 / 844; object-fit: cover; object-position: top; width: 100%; }
+@media (min-width: 760px) { .shot { position: sticky; top: 20px; } }
+.end { padding: 40px 0 10px; border-top: 1px solid var(--szew); }
+.end h2 { font-size: clamp(28px, 4vw, 36px); }
+.end p { color: var(--kreda-2); margin: 10px 0 0; }
+.btn { display: inline-block; margin-top: 8px; background: var(--pomaranczowy); color: #fff; text-decoration: none; font-weight: 700; padding: 13px 22px; border-radius: 12px; }
+.btn:hover { background: #ec8240; }
+footer { border-top: 1px solid var(--szew); padding: 26px 0 40px; color: var(--kreda-2); font-size: 15px; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 10px 24px; justify-content: space-between; }
+footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+footer a { color: var(--kreda-2); }
+footer a:hover { color: var(--kreda); }
+</style>
+</head>
+<body>
+<header class="wrap top">
+  <a class="brand" href="./" aria-label="Floorsio"><svg viewBox="0 0 108 108" aria-hidden="true"><rect width="108" height="108" rx="26" fill="#e0742b"/><path fill="#fff" d="M33,44 L53.2,30.53 L53.2,38.53 L33,52 Z M54.8,30.53 L75,44 L75,52 L54.8,38.53 Z M33,56 L53.2,42.53 L53.2,50.53 L33,64 Z M54.8,42.53 L75,56 L75,64 L54.8,50.53 Z M33,68 L53.2,54.53 L53.2,62.53 L33,76 Z M54.8,54.53 L75,68 L75,76 L54.8,62.53 Z"/></svg><span class="brand-name">Floorsio</span></a>
+  <div class="top-right">
+    <a class="login" href="/app/" data-ui="open">Otwórz aplikację</a>
+    <div class="langs" role="group" aria-label="Język / Мова / Language">
+      <button type="button" data-lang="pl" aria-pressed="true">PL</button>
+      <button type="button" data-lang="uk" aria-pressed="false">UK</button>
+      <button type="button" data-lang="en" aria-pressed="false">EN</button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+<article class="guide" lang="pl" data-lang="pl">
+<div class="intro-block"><h1>Poradnik</h1><p class="lead">Od pierwszego pomiaru do podpisanego protokołu. Każdy rozdział to kilka kroków – z nazwami przycisków dokładnie takimi, jak w aplikacji.</p></div>
+<div class="layout">
+<nav class="toc" aria-label="Spis treści"><details open><summary>Spis treści</summary><ol><li><a href="#start"><span class="n">1</span>Pierwsze kroki</a></li><li><a href="#zlecenie"><span class="n">2</span>Nowe zlecenie</a></li><li><a href="#plan"><span class="n">3</span>Pomiar pomieszczenia</a></li><li><a href="#podloga"><span class="n">4</span>Ułożenie podłogi</a></li><li><a href="#3d"><span class="n">5</span>Widok 3D i kolory</a></li><li><a href="#materialy"><span class="n">6</span>Materiały i zakupy</a></li><li><a href="#wycena"><span class="n">7</span>Wycena dla klienta</a></li><li><a href="#terminy"><span class="n">8</span>Klient, terminy i zdjęcia</a></li><li><a href="#odbior"><span class="n">9</span>Montaż i protokół odbioru</a></li><li><a href="#drzwi"><span class="n">10</span>Drzwi</a></li><li><a href="#narzedzia"><span class="n">11</span>Narzędzia montera</a></li><li><a href="#konto"><span class="n">12</span>Konto, kopia i bezpieczeństwo</a></li><li><a href="#weryfikacja"><span class="n">13</span>Weryfikacja dwuetapowa</a></li><li><a href="#pomoc"><span class="n">14</span>Gdy coś nie działa</a></li></ol></details></nav>
+<div class="chapters">
+<section class="ch has-shot" id="start" aria-labelledby="start-h">
+<div class="ch-text"><h2 id="start-h"><span class="n">1</span>Pierwsze kroki</h2>
+<p class="intro">Na Androidzie Floorsio działa jako aplikacja, a na iPhonie i komputerze w przeglądarce – wszędzie na tym samym koncie.</p>
+<ol class="steps"><li><b>Android:</b> na stronie głównej dotknij „Zainstaluj na telefonie” i wybierz instalację prosto ze strony (polecane – aktualizuje się sama) albo plik APK.</li><li><b>iPhone i komputer:</b> otwórz floorsio.pl/app w Safari lub Chrome. Na iPhonie dodasz ikonę przez Udostępnij → „Do ekranu początkowego”.</li><li>Dotknij <span class="ui nw">Załóż konto</span> i wpisz login, hasło (co najmniej 8 znaków) oraz e-mail.</li><li>Kliknij link w e-mailu powitalnym, żeby potwierdzić adres. Nie widzisz go? Zajrzyj do spamu.</li><li>Zapisz <b>klucz odzyskiwania</b> – aplikacja pokaże go raz, zaraz po założeniu konta. Kartka albo menedżer haseł wystarczą.</li></ol>
+<p class="tip"><b>Wskazówka.</b> Zanim wyślesz pierwszą wycenę, wejdź w <span class="ui nw">Ustawienia</span> → <span class="ui nw">Dane firmy (na wycenach)</span> i dodaj <span class="ui nw">Logo firmy</span>. Nazwa, NIP, telefon i numer konta trafią na każdą wycenę i protokół.</p></div><figure class="shot"><img src="img/pl-home.webp" width="390" height="844" loading="lazy" alt="Ekran aplikacji Floorsio: Pierwsze kroki"></figure></section>
+<section class="ch" id="zlecenie" aria-labelledby="zlecenie-h">
+<div class="ch-text"><h2 id="zlecenie-h"><span class="n">2</span>Nowe zlecenie</h2>
+<p class="intro">Jedno zlecenie to jeden klient i jedno miejsce: mieszkanie, dom albo lokal.</p>
+<ol class="steps"><li>Na ekranie głównym dotknij <span class="ui nw">+ Nowe zlecenie</span>.</li><li>Wybierz <span class="ui nw">Puste zlecenie</span>, <span class="ui nw">Z szablonu</span> albo <span class="ui">Skopiuj układ z innego zlecenia…</span> – przydaje się na osiedlu z powtarzalnymi mieszkaniami.</li><li>Nazwij je tak, żeby łatwo je znaleźć, np. „Kowalski – Wrocław, Długa 5”.</li><li>W zakładce <span class="ui nw">Zlecenie</span> dotknij <span class="ui nw">Edytuj</span> i wpisz telefon, adres i e-mail klienta.</li></ol>
+<p class="tip"><b>Wskazówka.</b> Chcesz najpierw wszystko wypróbować? Dopóki nie masz zleceń, na ekranie głównym jest przycisk <span class="ui">Otwórz przykładowe mieszkanie</span>.</p></div></section>
+<section class="ch has-shot" id="plan" aria-labelledby="plan-h">
+<div class="ch-text"><h2 id="plan-h"><span class="n">3</span>Pomiar pomieszczenia</h2>
+<p class="intro">W zakładce <span class="ui nw">Plan</span> rysujesz pomieszczenie. Wpisujesz wymiary wewnętrzne, w centymetrach.</p>
+<ol class="steps"><li>Wybierz <span class="ui nw">Kształt</span>: gotowe <span class="ui nw">Szablony</span>, <span class="ui nw">Ściana po ścianie</span> (kolejne ściany i skręty w prawo lub w lewo) albo <span class="ui nw">Rysuj palcem</span> – stukasz narożniki na siatce.</li><li>Stuknij wymiar ściany na planie i wpisz długość. Ściany mają numery Ś1, Ś2, Ś3…</li><li>Mierzysz dalmierzem? Połącz go w <span class="ui nw">Dalmierz Bluetooth</span>, zaznacz ścianę i zmierz – wynik sam trafi na plan. Możesz też dotknąć <span class="ui nw">Powiedz</span> i podyktować wymiar, np. „trzy metry dwadzieścia”.</li><li>Dodaj <span class="ui nw">Drzwi</span>, <span class="ui nw">Okno</span> i <span class="ui nw">Przejście</span> – stuknij ścianę, na której są. <span class="ui nw">Mebel</span> i <span class="ui nw">Rury itp.</span> (rury grzewcze, słup, komin, zabudowa) przeciągasz na miejsce.</li><li>Kolejne pokoje dodasz przyciskiem <span class="ui nw">+ Pomieszczenie</span>. W widoku <span class="ui nw">Całe mieszkanie</span> ustawiasz je obok siebie i łączysz (<span class="ui nw">Połącz drzwiami</span>).</li></ol>
+<p class="tip"><b>Wskazówka.</b> Dodaj okna, nawet jeśli przy nich nic nie robisz – propozycja ułożenia bierze pod uwagę, skąd pada światło.</p></div><figure class="shot"><img src="img/pl-plan.webp" width="390" height="844" loading="lazy" alt="Ekran aplikacji Floorsio: Pomiar pomieszczenia"></figure></section>
+<section class="ch has-shot" id="podloga" aria-labelledby="podloga-h">
+<div class="ch-text"><h2 id="podloga-h"><span class="n">4</span>Ułożenie podłogi</h2>
+<p class="intro">Zakładka <span class="ui nw">Podłoga</span> liczy ułożenie: kierunek, skrajne rzędy, paczki i odpad.</p>
+<ol class="steps"><li>Dotknij <span class="ui nw">Zmień</span> i wybierz produkt z katalogu – szukaj po marce albo serii. Nie ma go? <span class="ui">+ Własne wymiary (dowolny format)</span>.</li><li>Dotknij <span class="ui">Zaproponuj najlepsze ułożenie</span>. Floorsio porówna kierunki, wybierze ten z równymi skrajnymi rzędami i małym odpadem, i napisze dlaczego.</li><li>Chcesz po swojemu? Zmień <span class="ui nw">Wzór układania</span> (panel, jodełka, jodełka francuska), <span class="ui nw">Kierunek i start</span> (ściana startowa, narożnik, ukos 45°) i <span class="ui nw">Pierwszy rząd</span>: <span class="ui nw">Symetrycznie</span>, <span class="ui nw">Pełny</span> albo <span class="ui nw">Ręcznie</span>.</li><li>W <span class="ui nw">Parametry montażu</span> ustawisz dylatację i zapas do zamówienia.</li><li>Gotowe? <span class="ui">Karta montażu (PDF) – plan rozkroju dla ekipy</span> daje ekipie plan cięć rząd po rzędzie.</li></ol>
+<p class="tip"><b>Wskazówka.</b> Przesunięcie łączeń i najkrótszy kawałek to wartości typowe. Gdy instrukcja w paczce mówi inaczej, wpisz jej wartości – aplikacja ostrzeże, jeśli łączenia wypadną za blisko.</p></div><figure class="shot"><img src="img/pl-floor.webp" width="390" height="844" loading="lazy" alt="Ekran aplikacji Floorsio: Ułożenie podłogi"></figure></section>
+<section class="ch has-shot" id="3d" aria-labelledby="3d-h">
+<div class="ch-text"><h2 id="3d-h"><span class="n">5</span>Widok 3D i kolory</h2>
+<p class="intro">Klientowi łatwiej zdecydować, gdy widzi swoje mieszkanie.</p>
+<ol class="steps"><li>Otwórz zakładkę <span class="ui nw">3D</span>. Obracasz palcem, dwoma palcami przybliżasz. Do wyboru: <span class="ui nw">Orbita</span>, <span class="ui nw">Z góry</span> i <span class="ui nw">Spacer</span> po pokoju.</li><li>W <span class="ui nw">Kolory i wykończenie</span> wybierz dekor podłogi, <span class="ui nw">Listwy</span>, <span class="ui nw">Ściany</span> i kolor drzwi. <span class="ui">Zastosuj w całym zleceniu</span> ustawi to samo we wszystkich pokojach.</li><li><span class="ui nw">Dzień / wieczór</span> pokaże, jak podłoga wygląda przy lampach.</li></ol>
+<p class="tip"><b>Wskazówka.</b> Na słabszym telefonie ustaw w <span class="ui nw">Ustawienia</span> → <span class="ui nw">Widok 3D</span> jakość <span class="ui">Oszczędna (słabsze telefony)</span>.</p></div><figure class="shot"><img src="img/pl-3d.webp" width="390" height="844" loading="lazy" alt="Ekran aplikacji Floorsio: Widok 3D i kolory"></figure></section>
+<section class="ch has-shot" id="materialy" aria-labelledby="materialy-h">
+<div class="ch-text"><h2 id="materialy-h"><span class="n">6</span>Materiały i zakupy</h2>
+<p class="intro">Zakładka <span class="ui nw">Materiały</span> to lista zakupów dla całego zlecenia i dla każdego pokoju.</p>
+<ol class="steps"><li>Sprawdź paczki paneli, podkład, folię, listwy, narożniki i progi, a przy wylewce także masę, grunt i klej.</li><li>W <span class="ui">Ustawienia materiałów i podłoża</span> wybierz podłoże (wylewka, anhydryt, OSB, stara podłoga), ogrzewanie podłogowe, folię i prace dodatkowe – lista przeliczy się sama.</li><li>W sklepie odhaczaj to, co już kupione.</li><li><span class="ui nw">Wyślij listę zakupów</span> do hurtowni, ekipy albo klienta, który sam kupuje materiał.</li></ol>
+<p class="tip"><b>Wskazówka.</b> Przy wybranym podłożu aplikacja przypomina dopuszczalną wilgotność CM. Zmierz ją przed montażem – kalkulator jest w <span class="ui nw">Narzędzia</span>.</p></div><figure class="shot"><img src="img/pl-mat.webp" width="390" height="844" loading="lazy" alt="Ekran aplikacji Floorsio: Materiały i zakupy"></figure></section>
+<section class="ch has-shot" id="wycena" aria-labelledby="wycena-h">
+<div class="ch-text"><h2 id="wycena-h"><span class="n">7</span>Wycena dla klienta</h2>
+<p class="intro">W zakładce <span class="ui nw">Wycena</span> składasz ofertę z robocizny i materiałów.</p>
+<ol class="steps"><li>Wybierz <span class="ui nw">Robocizna + materiał</span> albo <span class="ui nw">Sama robocizna</span>, gdy materiał kupuje klient.</li><li>Wpisz cenę paneli za m² netto – bez ceny materiał nie trafi do wyceny.</li><li>Ustaw VAT (8% w lokalu mieszkalnym, 23% albo zwolniony), <span class="ui nw">Rabat</span> i <span class="ui nw">Dojazd / transport</span>.</li><li>Dodaj prace spoza podłogi: <span class="ui nw">+ Pozycja</span> albo <span class="ui nw">Szybko dodaj…</span> – skucie płytek, szlifowanie, wywóz gruzu, podcięcie drzwi.</li><li>Sprawdź <span class="ui nw">Podgląd wyceny</span>, a potem wyślij klientowi PDF albo <span class="ui nw">Wyślij tekst wyceny</span>, np. SMS-em.</li></ol>
+<p class="tip"><b>Wskazówka.</b> Stawki robocizny i ceny akcesoriów ustawiasz raz w <span class="ui nw">Ustawienia</span>. Tam też wybierzesz <span class="ui">Język dokumentów dla klienta</span> – wycena może być po ukraińsku albo angielsku, nawet gdy aplikację masz po polsku.</p></div><figure class="shot"><img src="img/pl-quote.webp" width="390" height="844" loading="lazy" alt="Ekran aplikacji Floorsio: Wycena dla klienta"></figure></section>
+<section class="ch" id="terminy" aria-labelledby="terminy-h">
+<div class="ch-text"><h2 id="terminy-h"><span class="n">8</span>Klient, terminy i zdjęcia</h2>
+<p class="intro">Zakładka <span class="ui nw">Zlecenie</span> trzyma wszystko o kliencie i terminach.</p>
+<ol class="steps"><li>Gdy wpiszesz telefon i adres, <span class="ui nw">Zadzwoń</span>, SMS i <span class="ui nw">Nawiguj</span> działają jednym dotknięciem.</li><li>Ustaw <span class="ui nw">Status</span> i daty: pomiar, początek i koniec montażu. <span class="ui">Dodaj do kalendarza telefonu</span> wpisze termin z adresem i telefonem klienta.</li><li><span class="ui nw">Terminarz</span> na ekranie głównym pokazuje cały miesiąc: pomiary, montaże, metraż i wartość.</li><li>W <span class="ui nw">Zdjęcia</span> dotknij <span class="ui nw">Zrób / dodaj zdjęcie</span>, wybierz rodzaj i dopisz opis, np. „wilgotność 1,6% CM”.</li></ol>
+<p class="tip"><b>Wskazówka.</b> Zdjęcia zostają w telefonie – nie trafiają na serwer. Do kopii na Dysku Google dodasz je opcją <span class="ui nw">Dołącz zdjęcia ze zleceń</span>.</p></div></section>
+<section class="ch" id="odbior" aria-labelledby="odbior-h">
+<div class="ch-text"><h2 id="odbior-h"><span class="n">9</span>Montaż i protokół odbioru</h2>
+<p class="intro">W dniu montażu i przy odbiorze prac.</p>
+<ol class="steps"><li>W <span class="ui nw">Zlecenie</span> → <span class="ui">Montaż – plan cięć i postęp</span> odhaczasz ułożone rzędy, a <span class="ui nw">Checklista</span> przypomina o reszcie.</li><li>Po pracy otwórz <span class="ui nw">Protokół odbioru</span>. Zakres prac wypełni się sam z wyceny.</li><li>Zaznacz wynik: <span class="ui nw">Bez zastrzeżeń</span> albo <span class="ui nw">Z uwagami</span> – wtedy wpisz usterki i termin ich usunięcia. Dopisz przekazany zapas materiału i dołącz zdjęcia.</li><li>Ty i klient podpisujecie się palcem na ekranie.</li><li><span class="ui nw">Drukuj protokół</span> albo <span class="ui nw">Zapisz PDF</span> i wyślij klientowi. Na koniec <span class="ui">✓ Oznacz zlecenie jako zakończone</span>.</li></ol>
+<p class="tip"><b>Wskazówka.</b> Okres gwarancji, który trafia na protokół, ustawisz w <span class="ui nw">Ustawienia</span>.</p></div></section>
+<section class="ch" id="drzwi" aria-labelledby="drzwi-h">
+<div class="ch-text"><h2 id="drzwi-h"><span class="n">10</span>Drzwi</h2>
+<p class="intro">Od pomiaru otworu do zamówienia w hurtowni.</p>
+<ol class="steps"><li>Na planie stuknij drzwi i zaznacz <span class="ui">Montuję te drzwi (lista do zamówienia)</span>.</li><li>Wpisz rozmiar skrzydła, stronę zawiasów, grubość muru (<span class="ui nw">Mur – najcieńsze miejsce</span>, <span class="ui nw">Mur – najgrubsze miejsce</span>) i zmierzony otwór. Przy łazience zaznacz tuleje wentylacyjne.</li><li>Aplikacja dobierze ościeżnicę regulowaną i policzy podcięcie skrzydła pod nową podłogę oraz piankę.</li><li>W <span class="ui nw">Materiały</span> → <span class="ui nw">Zamówienie drzwi</span> ustaw raz producenta, model, kolor i klamkę (<span class="ui">Wspólne dla wszystkich drzwi</span>) i wyślij PDF do hurtowni.</li></ol>
+<p class="tip"><b>Wskazówka.</b> Szybkie przeliczenie bez zlecenia: <span class="ui nw">Narzędzia</span> → <span class="ui">Kalkulator ościeżnicy i podcięcia</span>.</p></div></section>
+<section class="ch" id="narzedzia" aria-labelledby="narzedzia-h">
+<div class="ch-text"><h2 id="narzedzia-h"><span class="n">11</span>Narzędzia montera</h2>
+<p class="intro">Ikona <span class="ui nw">Narzędzia</span> na ekranie głównym to podręczne kalkulatory – działają bez zlecenia.</p>
+<ul class="points"><li><span class="ui nw">Ile paczek?</span> – z powierzchni i odpadu.</li><li><span class="ui nw">Masa samopoziomująca</span> – worki i grunt.</li><li><span class="ui nw">Wilgotność podłoża (CM)</span> – czy można już układać.</li><li><span class="ui nw">Listwy przypodłogowe</span> – sztuki i klipsy z obwodu.</li><li><span class="ui nw">Paczka: sztuki ↔ m²</span>, <span class="ui nw">Checklista montera</span> i <span class="ui">Poradnik – jak dobrać kierunek układania</span>.</li></ul>
+<p class="tip"><b>Wskazówka.</b> Pracujesz w słońcu albo w rękawicach? Włącz w <span class="ui nw">Ustawienia</span> <span class="ui nw">Tryb na budowę</span>: jasny ekran, mocny kontrast i większe przyciski.</p></div></section>
+<section class="ch" id="konto" aria-labelledby="konto-h">
+<div class="ch-text"><h2 id="konto-h"><span class="n">12</span>Konto, kopia i bezpieczeństwo</h2>
+<p class="intro">Zlecenia są szyfrowane w telefonie Twoim hasłem. Serwer przechowuje tylko szyfr – nie odczytamy go nawet my.</p>
+<ul class="points"><li><b>Bez internetu</b> pracujesz normalnie. Kropka obok tytułu pokazuje stan zapisu, a zmiany wyślą się same, gdy wróci zasięg.</li><li><b>Nowy telefon:</b> zaloguj się tym samym loginem i hasłem – zlecenia pobiorą się z konta. Zdjęcia przeniesiesz kopią z Dysku Google.</li><li><b>Kopia:</b> <span class="ui nw">Ustawienia</span> → <span class="ui">Kopia zapasowa na Dysku Google</span> → <span class="ui">Zapisz kopię na Dysku Google</span>. Odtworzysz ją przyciskiem <span class="ui nw">Przywróć z kopii</span>.</li><li><b>W przeglądarce</b> przy logowaniu zaznacz <span class="ui">Zapamiętaj mnie na 30 dni</span> na swoim komputerze. Bez tego po zamknięciu przeglądarki trzeba zalogować się od nowa, a zlecenia znikają z tego komputera – dobre na cudzym sprzęcie.</li><li><b>Zapomniane hasło:</b> na ekranie logowania <span class="ui nw">Nie pamiętam hasła</span> i klucz odzyskiwania. Bez hasła i bez klucza danych nie odczyta nikt.</li><li><b>Zgubiony telefon:</b> na innym urządzeniu otwórz menu konta i wybierz <span class="ui">Wyloguj na wszystkich urządzeniach</span>.</li><li><b>Usunięcie konta:</b> <span class="ui nw">Konto i bezpieczeństwo</span> → <span class="ui nw">Usuń konto</span>.</li><li><b>Aktualizacje:</b> wersja z Google Play pobiera nową wersję w tle i pyta, czy <span class="ui nw">Uruchom ponownie</span>. Zlecenia zostają na miejscu.</li></ul>
+</div></section>
+<section class="ch" id="weryfikacja" aria-labelledby="weryfikacja-h">
+<div class="ch-text"><h2 id="weryfikacja-h"><span class="n">13</span>Weryfikacja dwuetapowa</h2>
+<p class="intro">Dodatkowa ochrona konta: do zalogowania na nowym urządzeniu potrzebne jest hasło i 6-cyfrowy kod z telefonu. Ktoś, kto pozna hasło, i tak się nie zaloguje.</p>
+<ol class="steps"><li>Zainstaluj aplikację uwierzytelniającą, np. Google Authenticator, Microsoft Authenticator albo Aegis.</li><li>W Floorsio otwórz <span class="ui nw">Konto i bezpieczeństwo</span> i przy <span class="ui nw">Weryfikacja dwuetapowa</span> dotknij <span class="ui nw">Włącz</span>. Wpisz hasło.</li><li>Na tym samym telefonie dotknij przycisku, który otworzy aplikację uwierzytelniającą. Na komputerze zeskanuj kod QR telefonem.</li><li>Wpisz 6-cyfrowy kod z aplikacji uwierzytelniającej. Inne urządzenia zostaną wylogowane.</li><li>Zapisz <b>kody zapasowe</b> (na kartce albo w menedżerze haseł) i dotknij <span class="ui nw">Zapisałem kody</span>. Każdy kod działa jeden raz zamiast kodu z telefonu.</li><li>Przy następnym logowaniu podajesz hasło, a potem kod z aplikacji albo jeden z kodów zapasowych. Na swoim telefonie zostaw zaznaczone <span class="ui">Zapamiętaj to urządzenie na 30 dni</span> – przez 30 dni wystarczy tam samo hasło.</li></ol>
+<p class="tip"><b>Wskazówka.</b> <b>Zgubiony telefon i brak kodów?</b> Przy logowaniu wybierz <span class="ui">Nie mam telefonu ani kodów zapasowych</span> i wpisz klucz odzyskiwania. Weryfikacja się wyłączy, a włączysz ją znowu na nowym telefonie. Administrator nie może jej wyłączyć za Ciebie. Nowe kody i wyłączenie znajdziesz pod <span class="ui nw">Zarządzaj</span>.</p></div></section>
+<section class="ch" id="pomoc" aria-labelledby="pomoc-h">
+<div class="ch-text"><h2 id="pomoc-h"><span class="n">14</span>Gdy coś nie działa</h2>
+<p class="intro">Najczęstsze sprawy i co z nimi zrobić.</p>
+<ul class="points"><li><b>Dalmierz się nie łączy:</b> włącz Bluetooth w dalmierzu (zwykle przytrzymaj przycisk z jego symbolem) i dotknij <span class="ui nw">Szukaj dalmierza</span>. Do Boscha jest instrukcja <span class="ui nw">Bosch – jak połączyć?</span>. W przeglądarce dalmierz działa tylko w Chrome – na iPhonie wpisuj wymiary ręcznie.</li><li><b>Nie przyszedł e-mail:</b> zajrzyj do spamu, a potem w menu konta dotknij <span class="ui nw">Wyślij link ponownie</span>.</li><li><b>Zmiany się nie wysyłają:</b> sprawdź internet i dotknij <span class="ui nw">Synchronizuj</span> w <span class="ui nw">Konto i bezpieczeństwo</span>.</li><li><b>Coś działa nie tak albo czegoś brakuje:</b> dotknij dymka <span class="ui nw">Zgłoś uwagę lub błąd</span> albo napisz na <a href="mailto:contact@floorsio.pl">contact@floorsio.pl</a>.</li></ul>
+</div></section>
+<section class="end"><h2>Nie ma tu odpowiedzi?</h2><p>Napisz do nas – czytamy każdą wiadomość.</p><p><a class="btn" href="mailto:contact@floorsio.pl">contact@floorsio.pl</a></p></section>
+</div></div></article>
+<article class="guide" lang="uk" data-lang="uk" hidden>
+<div class="intro-block"><h1>Порадник</h1><p class="lead">Від першого заміру до підписаного акта. Кожен розділ – кілька кроків із назвами кнопок саме такими, як у застосунку.</p></div>
+<div class="layout">
+<nav class="toc" aria-label="Зміст"><details open><summary>Зміст</summary><ol><li><a href="#uk-start"><span class="n">1</span>Перші кроки</a></li><li><a href="#uk-zlecenie"><span class="n">2</span>Нове замовлення</a></li><li><a href="#uk-plan"><span class="n">3</span>Замір приміщення</a></li><li><a href="#uk-podloga"><span class="n">4</span>Розкладка підлоги</a></li><li><a href="#uk-3d"><span class="n">5</span>3D-вигляд і кольори</a></li><li><a href="#uk-materialy"><span class="n">6</span>Матеріали й покупки</a></li><li><a href="#uk-wycena"><span class="n">7</span>Кошторис для клієнта</a></li><li><a href="#uk-terminy"><span class="n">8</span>Клієнт, терміни й фото</a></li><li><a href="#uk-odbior"><span class="n">9</span>Монтаж і акт приймання</a></li><li><a href="#uk-drzwi"><span class="n">10</span>Двері</a></li><li><a href="#uk-narzedzia"><span class="n">11</span>Інструменти монтажника</a></li><li><a href="#uk-konto"><span class="n">12</span>Обліковий запис, копія й безпека</a></li><li><a href="#uk-weryfikacja"><span class="n">13</span>Двоетапна перевірка</a></li><li><a href="#uk-pomoc"><span class="n">14</span>Якщо щось не працює</a></li></ol></details></nav>
+<div class="chapters">
+<section class="ch has-shot" id="uk-start" aria-labelledby="uk-start-h">
+<div class="ch-text"><h2 id="uk-start-h"><span class="n">1</span>Перші кроки</h2>
+<p class="intro">На Android Floorsio працює як застосунок, а на iPhone і комп’ютері – у браузері. Усюди той самий обліковий запис.</p>
+<ol class="steps"><li><b>Android:</b> на головній сторінці натисніть «Встановити на телефон» і виберіть встановлення просто зі сторінки (рекомендуємо – оновлюється сама) або файл APK.</li><li><b>iPhone і комп’ютер:</b> відкрийте floorsio.pl/app у Safari або Chrome. На iPhone іконку додасте через Поділитися → «На початковий екран».</li><li>Натисніть <span class="ui nw">Створити обліковий запис</span> і введіть логін, пароль (щонайменше 8 символів) та e-mail.</li><li>Натисніть посилання у вітальному листі, щоб підтвердити адресу. Не бачите листа? Перевірте спам.</li><li>Збережіть <b>ключ відновлення</b> – застосунок покаже його один раз, одразу після створення облікового запису. Підійде аркуш паперу або менеджер паролів.</li></ol>
+<p class="tip"><b>Порада.</b> Перш ніж надіслати перший кошторис, відкрийте <span class="ui nw">Налаштування</span> → <span class="ui">Дані фірми (у кошторисах)</span> і додайте <span class="ui nw">Логотип фірми</span>. Назва, податковий номер, телефон і рахунок з’являться в кожному кошторисі та акті.</p></div><figure class="shot"><img src="img/uk-home.webp" width="390" height="844" loading="lazy" alt="Екран застосунку Floorsio: Перші кроки"></figure></section>
+<section class="ch" id="uk-zlecenie" aria-labelledby="uk-zlecenie-h">
+<div class="ch-text"><h2 id="uk-zlecenie-h"><span class="n">2</span>Нове замовлення</h2>
+<p class="intro">Одне замовлення – це один клієнт і одне місце: квартира, будинок чи приміщення.</p>
+<ol class="steps"><li>На головному екрані натисніть <span class="ui nw">+ Нове замовлення</span>.</li><li>Виберіть <span class="ui nw">Порожнє замовлення</span>, <span class="ui nw">Із шаблону</span> або <span class="ui">Скопіювати планування з іншого замовлення…</span> – зручно в новобудовах з однаковими квартирами.</li><li>Назвіть його так, щоб легко знайти, напр. «Коваленко – Вроцлав, Długa 5».</li><li>На вкладці <span class="ui nw">Замовлення</span> натисніть <span class="ui nw">Редагувати</span> і введіть телефон, адресу та e-mail клієнта.</li></ol>
+<p class="tip"><b>Порада.</b> Хочете спершу все спробувати? Поки немає замовлень, на головному екрані є кнопка <span class="ui">Відкрити приклад квартири</span>.</p></div></section>
+<section class="ch has-shot" id="uk-plan" aria-labelledby="uk-plan-h">
+<div class="ch-text"><h2 id="uk-plan-h"><span class="n">3</span>Замір приміщення</h2>
+<p class="intro">На вкладці <span class="ui nw">План</span> ви малюєте приміщення. Розміри вводите внутрішні, у сантиметрах.</p>
+<ol class="steps"><li>Виберіть <span class="ui nw">Форма</span>: готові <span class="ui nw">Шаблони</span>, <span class="ui nw">Стіна за стіною</span> (стіни по черзі й повороти праворуч чи ліворуч) або <span class="ui nw">Малювати пальцем</span> – торкаєтеся кутів на сітці.</li><li>Торкніться розміру стіни на плані й введіть довжину. Стіни пронумеровані: С1, С2, С3…</li><li>Міряєте далекоміром? Під’єднайте його в <span class="ui nw">Далекомір Bluetooth</span>, позначте стіну й виміряйте – результат сам потрапить на план. Можна також натиснути <span class="ui nw">Сказати</span> й продиктувати розмір.</li><li>Додайте <span class="ui nw">Двері</span>, <span class="ui nw">Вікно</span> і <span class="ui nw">Прохід</span> – торкніться стіни, де вони є. <span class="ui nw">Меблі</span> та <span class="ui nw">Труби тощо</span> (труби опалення, колона, камін, забудова) перетягуєте на місце.</li><li>Наступні кімнати додасте кнопкою <span class="ui nw">+ Приміщення</span>. У вигляді <span class="ui nw">Уся квартира</span> розставляєте їх поруч і з’єднуєте (<span class="ui nw">З’єднати дверима</span>).</li></ol>
+<p class="tip"><b>Порада.</b> Додайте вікна, навіть якщо біля них нічого не робите, – пропозиція розкладки враховує, звідки падає світло.</p></div><figure class="shot"><img src="img/uk-plan.webp" width="390" height="844" loading="lazy" alt="Екран застосунку Floorsio: Замір приміщення"></figure></section>
+<section class="ch has-shot" id="uk-podloga" aria-labelledby="uk-podloga-h">
+<div class="ch-text"><h2 id="uk-podloga-h"><span class="n">4</span>Розкладка підлоги</h2>
+<p class="intro">Вкладка <span class="ui nw">Підлога</span> рахує розкладку: напрямок, крайні ряди, пачки й відходи.</p>
+<ol class="steps"><li>Натисніть <span class="ui nw">Змінити</span> і виберіть продукт із каталогу – шукайте за маркою чи серією. Немає його? <span class="ui">+ Власні розміри (будь-який формат)</span>.</li><li>Натисніть <span class="ui">Запропонувати найкращу розкладку</span>. Floorsio порівняє напрямки, вибере той, де крайні ряди рівні, а відходів мало, і пояснить чому.</li><li>Хочете по-своєму? Змініть <span class="ui nw">Малюнок укладання</span> (панель, ялинка, французька ялинка), <span class="ui nw">Напрямок і старт</span> (стартова стіна, кут, діагональ 45°) і <span class="ui nw">Перший ряд</span>: <span class="ui nw">Симетрично</span>, <span class="ui nw">Повний</span> або <span class="ui nw">Вручну</span>.</li><li>У <span class="ui nw">Параметри монтажу</span> задасте компенсаційний зазор і запас для замовлення.</li><li>Готово? <span class="ui">Монтажна карта (PDF) – план розкрою для бригади</span> дає бригаді план різання ряд за рядом.</li></ol>
+<p class="tip"><b>Порада.</b> Зміщення стиків і найкоротший шматок – типові значення. Якщо інструкція в пачці каже інакше, введіть її значення – застосунок попередить, коли стики будуть надто близько.</p></div><figure class="shot"><img src="img/uk-floor.webp" width="390" height="844" loading="lazy" alt="Екран застосунку Floorsio: Розкладка підлоги"></figure></section>
+<section class="ch has-shot" id="uk-3d" aria-labelledby="uk-3d-h">
+<div class="ch-text"><h2 id="uk-3d-h"><span class="n">5</span>3D-вигляд і кольори</h2>
+<p class="intro">Клієнтові легше вирішити, коли він бачить свою квартиру.</p>
+<ol class="steps"><li>Відкрийте вкладку <span class="ui nw">3D</span>. Обертаєте пальцем, двома пальцями наближаєте. На вибір: <span class="ui nw">Орбіта</span>, <span class="ui nw">Згори</span> і <span class="ui nw">Прогулянка</span> кімнатою.</li><li>У <span class="ui nw">Кольори й оздоблення</span> виберіть декор підлоги, <span class="ui nw">Плінтуси</span>, <span class="ui nw">Стіни</span> й колір дверей. <span class="ui">Застосувати в усьому замовленні</span> встановить те саме в усіх кімнатах.</li><li><span class="ui nw">День / вечір</span> покаже, як підлога виглядає при штучному світлі.</li></ol>
+<p class="tip"><b>Порада.</b> На слабшому телефоні виберіть у <span class="ui nw">Налаштування</span> → <span class="ui nw">3D-вигляд</span> якість <span class="ui">Економна (слабші телефони)</span>.</p></div><figure class="shot"><img src="img/uk-3d.webp" width="390" height="844" loading="lazy" alt="Екран застосунку Floorsio: 3D-вигляд і кольори"></figure></section>
+<section class="ch has-shot" id="uk-materialy" aria-labelledby="uk-materialy-h">
+<div class="ch-text"><h2 id="uk-materialy-h"><span class="n">6</span>Матеріали й покупки</h2>
+<p class="intro">Вкладка <span class="ui nw">Матеріали</span> – це список покупок для всього замовлення й для кожної кімнати.</p>
+<ol class="steps"><li>Перевірте пачки панелей, підкладку, плівку, плінтуси, кути й пороги, а з вирівнюванням – ще суміш, ґрунт і клей.</li><li>У <span class="ui">Налаштування матеріалів і основи</span> виберіть основу (стяжка, ангідрит, OSB, старе покриття), теплу підлогу, плівку й додаткові роботи – список перерахується сам.</li><li>У магазині відмічайте те, що вже куплено.</li><li><span class="ui nw">Надіслати список покупок</span> – на склад, бригаді або клієнтові, який купує матеріал сам.</li></ol>
+<p class="tip"><b>Порада.</b> Для вибраної основи застосунок нагадує допустиму вологість CM. Виміряйте її перед монтажем – калькулятор є в <span class="ui nw">Інструменти</span>.</p></div><figure class="shot"><img src="img/uk-mat.webp" width="390" height="844" loading="lazy" alt="Екран застосунку Floorsio: Матеріали й покупки"></figure></section>
+<section class="ch has-shot" id="uk-wycena" aria-labelledby="uk-wycena-h">
+<div class="ch-text"><h2 id="uk-wycena-h"><span class="n">7</span>Кошторис для клієнта</h2>
+<p class="intro">На вкладці <span class="ui nw">Кошторис</span> ви складаєте пропозицію з роботи й матеріалів.</p>
+<ol class="steps"><li>Виберіть <span class="ui nw">Робота + матеріал</span> або <span class="ui nw">Лише робота</span>, якщо матеріал купує клієнт.</li><li>Введіть ціну панелей за м² нетто – без ціни матеріал не потрапить до кошторису.</li><li>Задайте ПДВ (8% для житла, 23% або звільнено), <span class="ui nw">Знижка</span> і <span class="ui nw">Доїзд / транспорт</span>.</li><li>Додайте роботи поза підлогою: <span class="ui nw">+ Позиція</span> або <span class="ui nw">Швидко додати…</span> – демонтаж плитки, шліфування, вивіз сміття, підрізання дверей.</li><li>Перегляньте <span class="ui nw">Перегляд кошторису</span>, а потім надішліть клієнтові PDF або <span class="ui">Надіслати текст кошторису</span>, напр. SMS.</li></ol>
+<p class="tip"><b>Порада.</b> Ставки за роботу й ціни аксесуарів задаєте один раз у <span class="ui nw">Налаштування</span>. Там же виберете <span class="ui">Мова документів для клієнта</span> – кошторис може бути польською чи англійською, навіть коли застосунок українською.</p></div><figure class="shot"><img src="img/uk-quote.webp" width="390" height="844" loading="lazy" alt="Екран застосунку Floorsio: Кошторис для клієнта"></figure></section>
+<section class="ch" id="uk-terminy" aria-labelledby="uk-terminy-h">
+<div class="ch-text"><h2 id="uk-terminy-h"><span class="n">8</span>Клієнт, терміни й фото</h2>
+<p class="intro">Вкладка <span class="ui nw">Замовлення</span> зберігає все про клієнта й терміни.</p>
+<ol class="steps"><li>Коли введете телефон і адресу, <span class="ui nw">Зателефонувати</span>, SMS і <span class="ui nw">Навігація</span> працюють одним дотиком.</li><li>Задайте <span class="ui nw">Статус</span> і дати: замір, початок і кінець монтажу. <span class="ui">Додати в календар телефона</span> запише термін з адресою й телефоном клієнта.</li><li><span class="ui nw">Розклад</span> на головному екрані показує весь місяць: заміри, монтажі, метраж і вартість.</li><li>У <span class="ui nw">Фото</span> натисніть <span class="ui nw">Зробити / додати фото</span>, виберіть тип і додайте опис, напр. «вологість 1,6% CM».</li></ol>
+<p class="tip"><b>Порада.</b> Фото залишаються в телефоні – на сервер вони не потрапляють. До копії на Google Диску додасте їх опцією <span class="ui nw">Додати фото із замовлень</span>.</p></div></section>
+<section class="ch" id="uk-odbior" aria-labelledby="uk-odbior-h">
+<div class="ch-text"><h2 id="uk-odbior-h"><span class="n">9</span>Монтаж і акт приймання</h2>
+<p class="intro">У день монтажу та під час приймання робіт.</p>
+<ol class="steps"><li>У <span class="ui nw">Замовлення</span> → <span class="ui">Монтаж – план різання й прогрес</span> відмічаєте укладені ряди, а <span class="ui nw">Чек-лист</span> нагадує про решту.</li><li>Після роботи відкрийте <span class="ui nw">Акт приймання</span>. Обсяг робіт заповниться сам із кошторису.</li><li>Позначте результат: <span class="ui nw">Без зауважень</span> або <span class="ui nw">Із зауваженнями</span> – тоді впишіть недоліки й термін їх усунення. Додайте переданий запас матеріалу й фото.</li><li>Ви й клієнт підписуєтеся пальцем на екрані.</li><li><span class="ui nw">Надрукувати акт</span> або <span class="ui nw">Зберегти PDF</span> і надішліть клієнтові. Насамкінець <span class="ui">✓ Позначити замовлення як завершене</span>.</li></ol>
+<p class="tip"><b>Порада.</b> Гарантійний термін, що з’являється в акті, задаєте в <span class="ui nw">Налаштування</span>.</p></div></section>
+<section class="ch" id="uk-drzwi" aria-labelledby="uk-drzwi-h">
+<div class="ch-text"><h2 id="uk-drzwi-h"><span class="n">10</span>Двері</h2>
+<p class="intro">Від заміру прорізу до замовлення на складі.</p>
+<ol class="steps"><li>На плані торкніться дверей і позначте <span class="ui">Монтую ці двері (список для замовлення)</span>.</li><li>Введіть розмір полотна, бік завісів, товщину стіни (<span class="ui nw">Стіна – найтонше місце</span>, <span class="ui nw">Стіна – найтовше місце</span>) і виміряний проріз. Для ванної позначте вентиляційні втулки.</li><li>Застосунок підбере регульовану коробку й порахує підрізання полотна під нову підлогу та піну.</li><li>У <span class="ui nw">Матеріали</span> → <span class="ui nw">Замовлення дверей</span> один раз задайте виробника, модель, колір і ручку (<span class="ui nw">Спільне для всіх дверей</span>) та надішліть PDF на склад.</li></ol>
+<p class="tip"><b>Порада.</b> Швидкий розрахунок без замовлення: <span class="ui nw">Інструменти</span> → <span class="ui">Калькулятор коробки й підрізання</span>.</p></div></section>
+<section class="ch" id="uk-narzedzia" aria-labelledby="uk-narzedzia-h">
+<div class="ch-text"><h2 id="uk-narzedzia-h"><span class="n">11</span>Інструменти монтажника</h2>
+<p class="intro">Іконка <span class="ui nw">Інструменти</span> на головному екрані – це зручні калькулятори, що працюють без замовлення.</p>
+<ul class="points"><li><span class="ui nw">Скільки пачок?</span> – за площею та відходами.</li><li><span class="ui nw">Самовирівнювальна суміш</span> – мішки й ґрунт.</li><li><span class="ui nw">Вологість основи (CM)</span> – чи вже можна укладати.</li><li><span class="ui nw">Плінтуси</span> – штуки й кліпси за периметром.</li><li><span class="ui nw">Пачка: штуки ↔ м²</span>, <span class="ui nw">Чек-лист монтажника</span> і <span class="ui">Порадник – як вибрати напрямок укладання</span>.</li></ul>
+<p class="tip"><b>Порада.</b> Працюєте на сонці або в рукавицях? Увімкніть у <span class="ui nw">Налаштування</span> <span class="ui nw">Режим для будмайданчика</span>: світлий екран, висока контрастність і більші кнопки.</p></div></section>
+<section class="ch" id="uk-konto" aria-labelledby="uk-konto-h">
+<div class="ch-text"><h2 id="uk-konto-h"><span class="n">12</span>Обліковий запис, копія й безпека</h2>
+<p class="intro">Замовлення шифруються в телефоні вашим паролем. Сервер зберігає лише шифр – його не прочитаємо навіть ми.</p>
+<ul class="points"><li><b>Без інтернету</b> працюєте як завжди. Крапка біля заголовка показує стан збереження, а зміни надішлються самі, коли з’явиться зв’язок.</li><li><b>Новий телефон:</b> увійдіть тим самим логіном і паролем – замовлення завантажаться з облікового запису. Фото перенесете копією з Google Диска.</li><li><b>Копія:</b> <span class="ui nw">Налаштування</span> → <span class="ui">Резервна копія на Google Диску</span> → <span class="ui">Зберегти копію на Google Диску</span>. Відновите її кнопкою <span class="ui nw">Відновити з копії</span>.</li><li><b>У браузері</b> під час входу на своєму комп’ютері позначте <span class="ui">Запам’ятати мене на 30 днів</span>. Без цього після закриття браузера доведеться входити знову, а замовлення зникнуть із цього комп’ютера – зручно на чужому пристрої.</li><li><b>Забули пароль:</b> на екрані входу <span class="ui nw">Не пам’ятаю пароль</span> і ключ відновлення. Без пароля й без ключа дані не прочитає ніхто.</li><li><b>Загубили телефон:</b> на іншому пристрої відкрийте меню облікового запису й виберіть <span class="ui nw">Вийти на всіх пристроях</span>.</li><li><b>Видалення облікового запису:</b> <span class="ui">Обліковий запис і безпека</span> → <span class="ui nw">Видалити обліковий запис</span>.</li><li><b>Оновлення:</b> версія з Google Play завантажує нову версію у фоні й пропонує <span class="ui nw">Перезапустити</span>. Замовлення залишаються на місці.</li></ul>
+</div></section>
+<section class="ch" id="uk-weryfikacja" aria-labelledby="uk-weryfikacja-h">
+<div class="ch-text"><h2 id="uk-weryfikacja-h"><span class="n">13</span>Двоетапна перевірка</h2>
+<p class="intro">Додатковий захист облікового запису: для входу на новому пристрої потрібні пароль і 6-значний код із телефона. Хтось, хто дізнається пароль, однаково не увійде.</p>
+<ol class="steps"><li>Встановіть застосунок автентифікації, наприклад Google Authenticator, Microsoft Authenticator або Aegis.</li><li>У Floorsio відкрийте <span class="ui">Обліковий запис і безпека</span> і біля <span class="ui nw">Двоетапна перевірка</span> натисніть <span class="ui nw">Увімкнути</span>. Введіть пароль.</li><li>На цьому ж телефоні натисніть кнопку, яка відкриє застосунок автентифікації. На комп’ютері відскануйте QR-код телефоном.</li><li>Введіть 6-значний код із застосунку автентифікації. Інші пристрої буде виведено з облікового запису.</li><li>Збережіть <b>резервні коди</b> (на аркуші або в менеджері паролів) і натисніть <span class="ui nw">Я зберіг коди</span>. Кожен код діє один раз замість коду з телефона.</li><li>Під час наступного входу введіть пароль, а потім код із застосунку або один із резервних кодів. На своєму телефоні залиште позначку <span class="ui">Запам’ятати цей пристрій на 30 днів</span> – протягом 30 днів там достатньо пароля.</li></ol>
+<p class="tip"><b>Порада.</b> <b>Загубили телефон і немає кодів?</b> Під час входу виберіть <span class="ui">У мене немає ні телефона, ні резервних кодів</span> і введіть ключ відновлення. Перевірку буде вимкнено, а знову ввімкнете її на новому телефоні. Адміністратор не може вимкнути її за вас. Нові коди й вимкнення – у розділі <span class="ui nw">Керувати</span>.</p></div></section>
+<section class="ch" id="uk-pomoc" aria-labelledby="uk-pomoc-h">
+<div class="ch-text"><h2 id="uk-pomoc-h"><span class="n">14</span>Якщо щось не працює</h2>
+<p class="intro">Найчастіші ситуації та що з ними робити.</p>
+<ul class="points"><li><b>Далекомір не під’єднується:</b> увімкніть Bluetooth у далекомірі (зазвичай утримуйте кнопку з його символом) і натисніть <span class="ui nw">Шукати далекомір</span>. Для Bosch є інструкція <span class="ui nw">Bosch – як з’єднати?</span>. У браузері далекомір працює лише в Chrome – на iPhone вводьте розміри вручну.</li><li><b>Не прийшов лист:</b> перевірте спам, а потім у меню облікового запису натисніть <span class="ui">Надіслати посилання ще раз</span>.</li><li><b>Зміни не надсилаються:</b> перевірте інтернет і натисніть <span class="ui nw">Синхронізувати</span> в <span class="ui">Обліковий запис і безпека</span>.</li><li><b>Щось працює не так або чогось бракує:</b> натисніть бульбашку <span class="ui">Повідомити про зауваження чи помилку</span> або напишіть на <a href="mailto:contact@floorsio.pl">contact@floorsio.pl</a>.</li></ul>
+</div></section>
+<section class="end"><h2>Не знайшли відповіді?</h2><p>Напишіть нам – ми читаємо кожен лист.</p><p><a class="btn" href="mailto:contact@floorsio.pl">contact@floorsio.pl</a></p></section>
+</div></div></article>
+<article class="guide" lang="en" data-lang="en" hidden>
+<div class="intro-block"><h1>Guide</h1><p class="lead">From the first measurement to a signed handover report. Each chapter is a few steps, with button names exactly as they appear in the app.</p></div>
+<div class="layout">
+<nav class="toc" aria-label="Contents"><details open><summary>Contents</summary><ol><li><a href="#en-start"><span class="n">1</span>Getting started</a></li><li><a href="#en-zlecenie"><span class="n">2</span>A new job</a></li><li><a href="#en-plan"><span class="n">3</span>Measuring a room</a></li><li><a href="#en-podloga"><span class="n">4</span>Floor layout</a></li><li><a href="#en-3d"><span class="n">5</span>3D view and colours</a></li><li><a href="#en-materialy"><span class="n">6</span>Materials and shopping</a></li><li><a href="#en-wycena"><span class="n">7</span>Quote for the client</a></li><li><a href="#en-terminy"><span class="n">8</span>Client, dates and photos</a></li><li><a href="#en-odbior"><span class="n">9</span>Installation and handover</a></li><li><a href="#en-drzwi"><span class="n">10</span>Doors</a></li><li><a href="#en-narzedzia"><span class="n">11</span>Installer tools</a></li><li><a href="#en-konto"><span class="n">12</span>Account, backup and security</a></li><li><a href="#en-weryfikacja"><span class="n">13</span>Two-step verification</a></li><li><a href="#en-pomoc"><span class="n">14</span>When something doesn’t work</a></li></ol></details></nav>
+<div class="chapters">
+<section class="ch has-shot" id="en-start" aria-labelledby="en-start-h">
+<div class="ch-text"><h2 id="en-start-h"><span class="n">1</span>Getting started</h2>
+<p class="intro">On Android, Floorsio is an app; on iPhone and computers it runs in the browser. It’s the same account everywhere.</p>
+<ol class="steps"><li><b>Android:</b> on the home page tap “Install on your phone” and choose installing straight from the website (recommended – it updates itself) or the APK file.</li><li><b>iPhone and computer:</b> open floorsio.pl/app in Safari or Chrome. On iPhone, add the icon with Share → “Add to Home Screen”.</li><li>Tap <span class="ui nw">Create account</span> and enter a login, a password (at least 8 characters) and your email.</li><li>Click the link in the welcome email to confirm your address. Can’t see it? Check your spam folder.</li><li>Save your <b>recovery key</b> – the app shows it once, right after you create the account. A piece of paper or a password manager is fine.</li></ol>
+<p class="tip"><b>Tip.</b> Before your first quote, go to <span class="ui nw">Settings</span> → <span class="ui">Company details (on quotes)</span> and add your <span class="ui nw">Company logo</span>. Your name, tax ID, phone and bank account will appear on every quote and report.</p></div><figure class="shot"><img src="img/en-home.webp" width="390" height="844" loading="lazy" alt="Floorsio app screen: Getting started"></figure></section>
+<section class="ch" id="en-zlecenie" aria-labelledby="en-zlecenie-h">
+<div class="ch-text"><h2 id="en-zlecenie-h"><span class="n">2</span>A new job</h2>
+<p class="intro">One job is one client and one place: a flat, a house or a commercial unit.</p>
+<ol class="steps"><li>On the home screen tap <span class="ui nw">+ New job</span>.</li><li>Choose <span class="ui nw">Empty job</span>, <span class="ui nw">From a template</span> or <span class="ui">Copy the layout from another job…</span> – handy on estates with identical flats.</li><li>Give it a name you’ll find easily, e.g. “Smith – Wrocław, Długa 5”.</li><li>On the <span class="ui nw">Job</span> tab tap <span class="ui nw">Edit</span> and enter the client’s phone, address and email.</li></ol>
+<p class="tip"><b>Tip.</b> Want to try everything first? Until you have jobs, the home screen shows <span class="ui nw">Open a sample flat</span>.</p></div></section>
+<section class="ch has-shot" id="en-plan" aria-labelledby="en-plan-h">
+<div class="ch-text"><h2 id="en-plan-h"><span class="n">3</span>Measuring a room</h2>
+<p class="intro">On the <span class="ui nw">Plan</span> tab you draw the room. Enter inside dimensions, in centimetres.</p>
+<ol class="steps"><li>Choose <span class="ui nw">Shape</span>: ready-made <span class="ui nw">Templates</span>, <span class="ui nw">Wall by wall</span> (one wall after another, turning left or right) or <span class="ui nw">Draw with finger</span> – tap the corners on the grid.</li><li>Tap a wall’s dimension on the plan and type its length. Walls are numbered W1, W2, W3…</li><li>Using a laser meter? Connect it in <span class="ui nw">Bluetooth laser meter</span>, select a wall and measure – the result goes straight onto the plan. You can also tap <span class="ui nw">Speak</span> and say the dimension.</li><li>Add a <span class="ui nw">Door</span>, <span class="ui nw">Window</span> or <span class="ui nw">Passage</span> by tapping the wall it’s on. Drag <span class="ui nw">Furniture</span> and <span class="ui nw">Pipes etc.</span> (heating pipes, a pillar, a chimney, built-in units) into place.</li><li>Add more rooms with <span class="ui nw">+ Room</span>. In <span class="ui nw">Whole flat</span> you put them side by side and join them (<span class="ui nw">Connect by doors</span>).</li></ol>
+<p class="tip"><b>Tip.</b> Add the windows even if you don’t work near them – the layout suggestion takes the direction of daylight into account.</p></div><figure class="shot"><img src="img/en-plan.webp" width="390" height="844" loading="lazy" alt="Floorsio app screen: Measuring a room"></figure></section>
+<section class="ch has-shot" id="en-podloga" aria-labelledby="en-podloga-h">
+<div class="ch-text"><h2 id="en-podloga-h"><span class="n">4</span>Floor layout</h2>
+<p class="intro">The <span class="ui nw">Floor</span> tab works out the layout: direction, edge rows, packs and waste.</p>
+<ol class="steps"><li>Tap <span class="ui nw">Change</span> and pick a product from the catalogue – search by brand or series. Not there? <span class="ui">+ Custom dimensions (any format)</span>.</li><li>Tap <span class="ui nw">Suggest the best layout</span>. Floorsio compares directions, picks the one with even edge rows and little waste, and tells you why.</li><li>Prefer your own way? Change the <span class="ui nw">Laying pattern</span> (panel, herringbone, chevron), <span class="ui nw">Direction and start</span> (starting wall, corner, 45° diagonal) and the <span class="ui nw">First row</span>: <span class="ui nw">Symmetrical</span>, <span class="ui nw">Full</span> or <span class="ui nw">Manual</span>.</li><li>In <span class="ui nw">Installation settings</span> you set the expansion gap and the order spare.</li><li>Done? <span class="ui">Installation sheet (PDF) – cutting plan for the crew</span> gives your crew a row-by-row cutting plan.</li></ol>
+<p class="tip"><b>Tip.</b> Joint offset and the shortest piece are typical values. If the instructions in the pack say otherwise, enter those – the app warns you when joints end up too close.</p></div><figure class="shot"><img src="img/en-floor.webp" width="390" height="844" loading="lazy" alt="Floorsio app screen: Floor layout"></figure></section>
+<section class="ch has-shot" id="en-3d" aria-labelledby="en-3d-h">
+<div class="ch-text"><h2 id="en-3d-h"><span class="n">5</span>3D view and colours</h2>
+<p class="intro">Clients decide faster when they can see their own flat.</p>
+<ol class="steps"><li>Open the <span class="ui nw">3D</span> tab. Rotate with one finger, zoom with two. Choose <span class="ui nw">Orbit</span>, <span class="ui nw">Top</span> or <span class="ui nw">Walk</span> through the room.</li><li>In <span class="ui nw">Colours and finishes</span> choose the floor decor, <span class="ui nw">Skirting</span>, <span class="ui nw">Walls</span> and the door colour. <span class="ui nw">Apply to the whole job</span> sets the same in every room.</li><li><span class="ui nw">Day / evening</span> shows how the floor looks under lamps.</li></ol>
+<p class="tip"><b>Tip.</b> On a weaker phone, set <span class="ui nw">Settings</span> → <span class="ui nw">3D view</span> quality to <span class="ui nw">Economy (weaker phones)</span>.</p></div><figure class="shot"><img src="img/en-3d.webp" width="390" height="844" loading="lazy" alt="Floorsio app screen: 3D view and colours"></figure></section>
+<section class="ch has-shot" id="en-materialy" aria-labelledby="en-materialy-h">
+<div class="ch-text"><h2 id="en-materialy-h"><span class="n">6</span>Materials and shopping</h2>
+<p class="intro">The <span class="ui nw">Materials</span> tab is the shopping list for the whole job and for each room.</p>
+<ol class="steps"><li>Check the packs of panels, underlay, membrane, skirting, corners and thresholds – and, if you level the floor, compound, primer and adhesive.</li><li>In <span class="ui">Materials and subfloor settings</span> choose the subfloor (screed, anhydrite, OSB, old flooring), underfloor heating, the membrane and extra work – the list updates itself.</li><li>Tick off what you’ve already bought in the shop.</li><li><span class="ui nw">Send the shopping list</span> to the wholesaler, your crew or a client who buys the materials.</li></ol>
+<p class="tip"><b>Tip.</b> For the chosen subfloor the app shows the allowed CM moisture. Measure it before you start – the calculator is in <span class="ui nw">Tools</span>.</p></div><figure class="shot"><img src="img/en-mat.webp" width="390" height="844" loading="lazy" alt="Floorsio app screen: Materials and shopping"></figure></section>
+<section class="ch has-shot" id="en-wycena" aria-labelledby="en-wycena-h">
+<div class="ch-text"><h2 id="en-wycena-h"><span class="n">7</span>Quote for the client</h2>
+<p class="intro">On the <span class="ui nw">Quote</span> tab you put together an offer for labour and materials.</p>
+<ol class="steps"><li>Choose <span class="ui nw">Labour + materials</span>, or <span class="ui nw">Labour only</span> when the client buys the materials.</li><li>Enter the net panel price per m² – without a price the material isn’t included in the quote.</li><li>Set VAT (8% for residential premises, 23% or exempt), a <span class="ui nw">Discount</span> and <span class="ui nw">Travel / transport</span>.</li><li>Add work beyond the floor with <span class="ui nw">+ Item</span> or <span class="ui nw">Quick add…</span> – removing tiles, sanding, rubble removal, undercutting doors.</li><li>Check the <span class="ui nw">Quote preview</span>, then send the client a PDF or use <span class="ui nw">Send the quote as text</span>, e.g. by SMS.</li></ol>
+<p class="tip"><b>Tip.</b> You set labour rates and accessory prices once in <span class="ui nw">Settings</span>. That’s also where you choose the <span class="ui">Language of client documents</span> – a quote can be in Polish or Ukrainian even when your app is in English.</p></div><figure class="shot"><img src="img/en-quote.webp" width="390" height="844" loading="lazy" alt="Floorsio app screen: Quote for the client"></figure></section>
+<section class="ch" id="en-terminy" aria-labelledby="en-terminy-h">
+<div class="ch-text"><h2 id="en-terminy-h"><span class="n">8</span>Client, dates and photos</h2>
+<p class="intro">The <span class="ui nw">Job</span> tab keeps everything about the client and the dates.</p>
+<ol class="steps"><li>Once you enter the phone number and address, <span class="ui nw">Call</span>, SMS and <span class="ui nw">Navigate</span> work with one tap.</li><li>Set the <span class="ui nw">Status</span> and dates: measuring visit, installation start and end. <span class="ui nw">Add to phone calendar</span> saves the date with the client’s address and phone.</li><li><span class="ui nw">Schedule</span> on the home screen shows the whole month: visits, installations, square metres and value.</li><li>In <span class="ui nw">Photos</span> tap <span class="ui nw">Take / add a photo</span>, choose the type and add a note, e.g. “moisture 1.6% CM”.</li></ol>
+<p class="tip"><b>Tip.</b> Photos stay on your phone – they never go to the server. To include them in your Google Drive backup, tick <span class="ui nw">Include job photos</span>.</p></div></section>
+<section class="ch" id="en-odbior" aria-labelledby="en-odbior-h">
+<div class="ch-text"><h2 id="en-odbior-h"><span class="n">9</span>Installation and handover</h2>
+<p class="intro">On installation day and when you hand the work over.</p>
+<ol class="steps"><li>In <span class="ui nw">Job</span> → <span class="ui">Installation – cutting plan and progress</span> you tick off the rows you’ve laid, and the <span class="ui nw">Checklist</span> reminds you of the rest.</li><li>When you finish, open the <span class="ui nw">Handover report</span>. The scope of work fills in from the quote.</li><li>Mark the result: <span class="ui nw">No reservations</span> or <span class="ui nw">With remarks</span> – then list the defects and a date to fix them. Add the spare material handed over and attach photos.</li><li>You and the client sign with a finger on the screen.</li><li><span class="ui nw">Print the report</span> or <span class="ui nw">Save PDF</span> and send it to the client. Finally, tap <span class="ui">✓ Mark the job as completed</span>.</li></ol>
+<p class="tip"><b>Tip.</b> The warranty period shown on the report is set in <span class="ui nw">Settings</span>.</p></div></section>
+<section class="ch" id="en-drzwi" aria-labelledby="en-drzwi-h">
+<div class="ch-text"><h2 id="en-drzwi-h"><span class="n">10</span>Doors</h2>
+<p class="intro">From measuring the opening to the order for the wholesaler.</p>
+<ol class="steps"><li>On the plan tap a door and tick <span class="ui">I’m installing this door (order list)</span>.</li><li>Enter the leaf size, hinge side, wall thickness (<span class="ui nw">Wall – thinnest point</span>, <span class="ui nw">Wall – thickest point</span>) and the measured opening. For a bathroom, tick the ventilation sleeves.</li><li>The app picks an adjustable frame and works out the leaf undercut for the new floor and the foam you need.</li><li>In <span class="ui nw">Materials</span> → <span class="ui nw">Door order</span> set the manufacturer, model, colour and handle once (<span class="ui nw">Shared for all doors</span>) and send the PDF to the wholesaler.</li></ol>
+<p class="tip"><b>Tip.</b> Quick calculation without a job: <span class="ui nw">Tools</span> → <span class="ui">Frame and undercut calculator</span>.</p></div></section>
+<section class="ch" id="en-narzedzia" aria-labelledby="en-narzedzia-h">
+<div class="ch-text"><h2 id="en-narzedzia-h"><span class="n">11</span>Installer tools</h2>
+<p class="intro">The <span class="ui nw">Tools</span> icon on the home screen opens handy calculators that work without a job.</p>
+<ul class="points"><li><span class="ui nw">How many packs?</span> – from area and waste.</li><li><span class="ui nw">Self-levelling compound</span> – bags and primer.</li><li><span class="ui nw">Subfloor moisture (CM)</span> – is it dry enough to lay.</li><li><span class="ui nw">Skirting boards</span> – pieces and clips from the perimeter.</li><li><span class="ui nw">Pack: pieces ↔ m²</span>, <span class="ui nw">Installer checklist</span> and <span class="ui">Guide – how to choose the laying direction</span>.</li></ul>
+<p class="tip"><b>Tip.</b> Working in sunlight or with gloves on? Turn on <span class="ui nw">On-site mode</span> in <span class="ui nw">Settings</span>: a bright screen, strong contrast and bigger buttons.</p></div></section>
+<section class="ch" id="en-konto" aria-labelledby="en-konto-h">
+<div class="ch-text"><h2 id="en-konto-h"><span class="n">12</span>Account, backup and security</h2>
+<p class="intro">Your jobs are encrypted on your phone with your password. The server stores only the cipher – not even we can read it.</p>
+<ul class="points"><li><b>Without internet</b> you work as usual. The dot next to the title shows the save status, and changes upload by themselves when you’re back online.</li><li><b>New phone:</b> sign in with the same login and password – your jobs download from the account. Move photos with a Google Drive backup.</li><li><b>Backup:</b> <span class="ui nw">Settings</span> → <span class="ui nw">Backup to Google Drive</span> → <span class="ui">Save backup to Google Drive</span>. Restore it with <span class="ui nw">Restore from backup</span>.</li><li><b>In a browser,</b> tick <span class="ui">Keep me signed in for 30 days</span> when signing in on your own computer. Without it you’ll need to sign in again after closing the browser, and your jobs are removed from that computer – handy on someone else’s device.</li><li><b>Forgotten password:</b> on the sign-in screen tap <span class="ui nw">I forgot my password</span> and use your recovery key. Without the password and the key, no one can read the data.</li><li><b>Lost phone:</b> on another device open the account menu and choose <span class="ui nw">Sign out on all devices</span>.</li><li><b>Deleting the account:</b> <span class="ui nw">Account and security</span> → <span class="ui nw">Delete account</span>.</li><li><b>Updates:</b> the Google Play version downloads new versions in the background and offers to <span class="ui nw">Restart</span>. Your jobs stay where they are.</li></ul>
+</div></section>
+<section class="ch" id="en-weryfikacja" aria-labelledby="en-weryfikacja-h">
+<div class="ch-text"><h2 id="en-weryfikacja-h"><span class="n">13</span>Two-step verification</h2>
+<p class="intro">Extra protection for your account: signing in on a new device needs your password and a 6-digit code from your phone. Someone who learns your password still can’t sign in.</p>
+<ol class="steps"><li>Install an authenticator app, such as Google Authenticator, Microsoft Authenticator or Aegis.</li><li>In Floorsio open <span class="ui nw">Account and security</span> and next to <span class="ui nw">Two-step verification</span> tap <span class="ui nw">Turn on</span>. Enter your password.</li><li>On the same phone, tap the button that opens the authenticator app. On a computer, scan the QR code with your phone.</li><li>Enter the 6-digit code from the authenticator app. Other devices will be signed out.</li><li>Save the <b>backup codes</b> (on paper or in a password manager) and tap <span class="ui nw">I've saved the codes</span>. Each code works once in place of the code from your phone.</li><li>Next time you sign in, enter your password, then the code from the app or one of the backup codes. On your own phone, leave <span class="ui">Remember this device for 30 days</span> ticked – for 30 days your password alone will do there.</li></ol>
+<p class="tip"><b>Tip.</b> <b>Lost your phone and the codes?</b> When signing in, choose <span class="ui">I have neither my phone nor backup codes</span> and enter your recovery key. Verification turns off, and you can turn it back on with your new phone. An administrator can’t turn it off for you. New codes and turning it off are under <span class="ui nw">Manage</span>.</p></div></section>
+<section class="ch" id="en-pomoc" aria-labelledby="en-pomoc-h">
+<div class="ch-text"><h2 id="en-pomoc-h"><span class="n">14</span>When something doesn’t work</h2>
+<p class="intro">The most common issues and what to do about them.</p>
+<ul class="points"><li><b>The laser meter won’t connect:</b> turn on Bluetooth on the meter (usually hold the button with the Bluetooth symbol) and tap <span class="ui nw">Find a laser meter</span>. For Bosch there’s a guide: <span class="ui nw">Bosch – how to connect?</span>. In a browser the meter works only in Chrome – on iPhone, type the dimensions in.</li><li><b>No email arrived:</b> check your spam folder, then tap <span class="ui nw">Send the link again</span> in the account menu.</li><li><b>Changes aren’t uploading:</b> check your internet connection and tap <span class="ui nw">Sync</span> in <span class="ui nw">Account and security</span>.</li><li><b>Something’s wrong or missing:</b> tap the <span class="ui">Report an issue or suggestion</span> bubble or write to <a href="mailto:contact@floorsio.pl">contact@floorsio.pl</a>.</li></ul>
+</div></section>
+<section class="end"><h2>Can’t find the answer?</h2><p>Write to us – we read every message.</p><p><a class="btn" href="mailto:contact@floorsio.pl">contact@floorsio.pl</a></p></section>
+</div></div></article>
+</main>
+<footer>
+  <div class="wrap">
+    <span>© 2026 Floorsio</span>
+    <nav>
+      <a href="./" data-ui="home">Strona główna</a>
+      <a href="regulamin.html" data-ui="terms">Regulamin</a>
+      <a href="prywatnosc.html" data-ui="priv">Polityka prywatności</a>
+      <a href="usun-konto.html" data-ui="del">Usuwanie konta</a>
+    </nav>
+  </div>
+</footer>
+<script>
+(function () {
+  var UI = {"pl":{"title":"Poradnik Floorsio","desc":"Jak korzystać z Floorsio krok po kroku: pomiar pomieszczenia, ułożenie podłogi, materiały, wycena, drzwi i protokół odbioru.","open":"Otwórz aplikację","home":"Strona główna","terms":"Regulamin","priv":"Polityka prywatności","del":"Usuwanie konta"},"uk":{"title":"Порадник Floorsio","desc":"Як користуватися Floorsio крок за кроком: замір приміщення, розкладка підлоги, матеріали, кошторис, двері та акт приймання.","open":"Відкрити застосунок","home":"Головна","terms":"Регламент (PL)","priv":"Політика конфіденційності (PL)","del":"Видалення облікового запису (PL)"},"en":{"title":"Floorsio guide","desc":"How to use Floorsio step by step: measuring a room, floor layout, materials, quotes, doors and the handover report.","open":"Open the app","home":"Home","terms":"Terms (PL)","priv":"Privacy policy (PL)","del":"Account deletion (PL)"}};
+  var IDS = ["start","zlecenie","plan","podloga","3d","materialy","wycena","terminy","odbior","drzwi","narzedzia","konto","weryfikacja","pomoc"];
+  var cur = 'pl', obs = null;
+  function setLang(l, keepHash) {
+    if (!UI[l]) l = 'pl';
+    var prevId = (location.hash || '').slice(1).replace(/^(uk|en)-/, '');
+    cur = l;
+    document.documentElement.lang = l;
+    document.title = UI[l].title;
+    var md = document.querySelector('meta[name=description]'); if (md) md.content = UI[l].desc;
+    document.querySelectorAll('article.guide').forEach(function (a) { a.hidden = a.dataset.lang !== l; });
+    document.querySelectorAll('[data-ui]').forEach(function (el) { el.textContent = UI[l][el.dataset.ui]; });
+    document.querySelectorAll('.langs button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.lang === l)); });
+    try { localStorage.setItem('floorio-lang', l); } catch (e) { /* brak */ }
+    try { var u = new URL(location.href); if (l === 'pl') u.searchParams.delete('lang'); else u.searchParams.set('lang', l); if (keepHash && IDS.indexOf(prevId) >= 0) u.hash = (l === 'pl' ? '' : l + '-') + prevId; history.replaceState(null, '', u); } catch (e) { /* brak */ }
+    watch();
+  }
+  // podświetlenie bieżącego rozdziału w spisie treści
+  function watch() {
+    if (obs) obs.disconnect();
+    if (!('IntersectionObserver' in window)) return;
+    var art = document.querySelector('article.guide[data-lang="' + cur + '"]');
+    var links = {}; art.querySelectorAll('.toc a').forEach(function (a) { links[a.getAttribute('href').slice(1)] = a; });
+    obs = new IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (!e.isIntersecting) return;
+        Object.keys(links).forEach(function (k) { links[k].classList.toggle('on', k === e.target.id); });
+      });
+    }, { rootMargin: '-20% 0px -70% 0px' });
+    art.querySelectorAll('section.ch').forEach(function (s) { obs.observe(s); });
+  }
+  // na telefonie spis treści zwinięty, po wyborze rozdziału zwija się z powrotem
+  var narrow = window.matchMedia('(max-width: 959px)');
+  document.querySelectorAll('.toc details').forEach(function (d) {
+    if (narrow.matches) d.open = false;
+    d.addEventListener('click', function (e) { if (e.target.closest('a') && narrow.matches) d.open = false; });
+  });
+  document.querySelectorAll('.langs button').forEach(function (b) { b.addEventListener('click', function () { setLang(b.dataset.lang, true); }); });
+  var q = null; try { q = new URLSearchParams(location.search).get('lang'); } catch (e) { /* brak */ }
+  var hl = (location.hash.match(/^#(uk|en)-/) || [])[1];
+  var saved = null; try { saved = localStorage.getItem('floorio-lang'); } catch (e) { /* brak */ }
+  var nav = (navigator.language || '').slice(0, 2);
+  setLang(q || hl || saved || (nav === 'uk' ? 'uk' : nav === 'pl' ? 'pl' : nav ? 'en' : 'pl'), true);
+  if (location.hash) { var t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+})();
+</script>
+</body>
+</html>

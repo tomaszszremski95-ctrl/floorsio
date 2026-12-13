@@ -1,0 +1,21 @@
+/* Wspólny wygląd dokumentów: regulamin, polityka prywatności, usuwanie konta */
+:root { --beton: #24211e; --wylewka: #2e2a26; --szew: #3d3833; --kreda: #f2ede4; --kreda-2: #bdb4a8; --pomaranczowy: #e0742b; --miara: #2f7de1;
+  --display: "Bahnschrift", "Roboto Condensed", "sans-serif-condensed", "Arial Narrow", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--beton); color: var(--kreda); font: 17px/1.65 system-ui, "Segoe UI", Roboto, Arial, sans-serif; }
+main { width: min(760px, 100% - 40px); margin: 0 auto; padding: 24px 0 64px; }
+a { color: #8fb8f0; }
+:focus-visible { outline: 3px solid var(--miara); outline-offset: 3px; border-radius: 4px; }
+.back { display: inline-flex; align-items: center; gap: 10px; color: var(--kreda); text-decoration: none; font: 700 20px/1 var(--display); margin: 8px 0 28px; }
+.back svg { width: 32px; height: 32px; }
+h1, h2 { font-family: var(--display); font-stretch: condensed; line-height: 1.1; }
+h1 { font-size: clamp(34px, 6vw, 46px); margin: 0 0 8px; }
+h2 { font-size: 25px; margin: 40px 0 10px; }
+.meta { color: var(--kreda-2); margin: 0 0 28px; }
+p, li { color: #e4ddd2; }
+li { margin: 6px 0; }
+.box { background: var(--wylewka); border: 1px solid var(--szew); border-radius: 14px; padding: 16px 20px; margin: 20px 0; }
+mark.fill { background: #f3d36b; color: #24211e; padding: 0 4px; border-radius: 4px; }
+footer { border-top: 1px solid var(--szew); margin-top: 48px; padding-top: 20px; display: flex; flex-wrap: wrap; gap: 8px 22px; font-size: 15px; }
+footer a { color: var(--kreda-2); }
