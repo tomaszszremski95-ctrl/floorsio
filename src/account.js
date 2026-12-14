@@ -620,7 +620,7 @@ export function accountCard(app) {
       u.recovery ? t("Nowy klucz") : t("Utwórz klucz"), () => recoveryDlg()),
     secRow('phone', t("Weryfikacja dwuetapowa"), u.twofa ? t("włączona · kody zapasowe: {0}", u.backupLeft) : t("wyłączona – samo hasło wystarczy do zalogowania"), !!u.twofa,
       u.twofa ? t("Zarządzaj") : t("Włącz"), () => (u.twofa ? twofaManageDlg() : twofaSetupDlg())),
-    secRow('mail', t("E-mail"), u.email ? `${u.email} · ${u.emailVerified ? t("potwierdzony") : u.pending ? t("czeka na potwierdzenie") : t("niepotwierdzony")}` : t("nie podano (opcjonalny)"), !!u.emailVerified || (!u.email && !u.pending),
+    secRow('mail', t("E-mail"), u.email ? `${u.email} · ${u.emailVerified ? t("potwierdzony") : u.pending ? t("czeka na potwierdzenie") : t("niepotwierdzony")}` : mailRequired() ? t("nie podano – dodaj adres do wiadomości o koncie") : t("nie podano (opcjonalny)"), !!u.emailVerified || (!u.email && !u.pending && !mailRequired()),
       u.email ? t("Zmień") : t("Dodaj"), () => emailDlg()),
     u.pending ? h('div', { class: 'callout small warn-callout' }, t("Kliknij link z e-maila – wtedy konto zacznie działać. Niepotwierdzone konto zniknie po 3 dniach."), h('br'),
       h('button', { class: 'btn small', onclick: () => resendVerify() }, t("Wyślij link ponownie"))) : null,
@@ -649,8 +649,17 @@ const DONATE_KEY = 'floorio-donate';
 const isPlayBuild = () => { try { return window.AndroidBridge?.store?.() === 'play'; } catch { return false; } };
 export const donateUrl = () => (isPlayBuild() ? '' : localStorage.getItem(DONATE_KEY) || '');
 export function refreshDonate() {
-  return api('/status').then((s) => { if (s.donateUrl) localStorage.setItem(DONATE_KEY, s.donateUrl); else localStorage.removeItem(DONATE_KEY); return donateUrl(); }).catch(() => donateUrl());
+  return api('/status').then((s) => {
+    if (s.donateUrl) localStorage.setItem(DONATE_KEY, s.donateUrl); else localStorage.removeItem(DONATE_KEY);
+    const was = mailRequired();
+    if (s.requireEmail) localStorage.setItem(REQ_MAIL_KEY, '1'); else localStorage.removeItem(REQ_MAIL_KEY);
+    if (was !== mailRequired()) accountRerender?.();
+    return donateUrl();
+  }).catch(() => donateUrl());
 }
+// czy serwer wymaga adresu e-mail (zapamiętane z /status) – wtedy nie piszemy, że e-mail jest opcjonalny
+const REQ_MAIL_KEY = 'floorio-reqmail';
+const mailRequired = () => { try { return localStorage.getItem(REQ_MAIL_KEY) === '1'; } catch { return false; } };
 export function openDonate() { const u = donateUrl(); if (u) openExternal(u); }
 /** Karta w ustawieniach (null, gdy brak linku albo wersja ze sklepu). */
 export function donateCard() {

@@ -899,6 +899,8 @@ async function api(req, res, path) {
     if (limited(`mail:${me.id}`, 5, 3600e3)) fail(429, 'Za dużo prób – spróbuj za godzinę.');
     const b = await readBody(req);
     if (isPending(me) && !String(b.email || '').trim()) fail(400, 'Konto czeka na potwierdzenie – podaj adres e-mail.');
+    // przy wymaganym e-mailu adres można zmienić, ale nie usunąć (konta założone wcześniej bez adresu działają dalej)
+    if (me.email && !String(b.email || '').trim() && me.role !== 'admin' && db.settings.requireEmail && mailOn()) fail(400, 'Adres e-mail jest wymagany – możesz go zmienić, ale nie usunąć.');
     const has = setEmail(me, b.email);
     logEvent('email', { u: me, ip, info: has ? 'ustawiony' : 'usunięty' });
     if (b.lang) me.lang = mailLang(b.lang);

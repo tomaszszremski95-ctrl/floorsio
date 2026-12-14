@@ -212,6 +212,10 @@ try {
   ok(r.j.user.pending === false && r.j.user.emailVerified === true, 'po kliknięciu: konto potwierdzone');
   r = await call('/state', { method: 'PUT', token: P, body: { baseRev: 0, data: sealed } });
   ok(r.status === 200 && r.j.rev === 1, 'po potwierdzeniu zlecenia zapisują się na serwerze');
+  r = await call('/me/email', { method: 'POST', token: P, body: { email: '' } });
+  ok(r.status === 400 && /wymagany/.test(r.j.error), 'wymagany e-mail: potwierdzonego adresu nie da się usunąć');
+  r = await call('/me/email', { method: 'POST', token: P, body: { email: 'oksana.nowy@example.net' } });
+  ok(r.status === 200 && r.j.user.email === 'oksana.nowy@example.net', 'wymagany e-mail: adres można zmienić');
   smtpFail.on = true;
   r = await call('/register', { method: 'POST', body: await regBody('zly.adres', { email: 'ktos@odrzuca.invalid' }) });
   smtpFail.on = false;

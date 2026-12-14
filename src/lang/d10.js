@@ -16,6 +16,8 @@ export default [
   ["potwierdzony", "підтверджено", "confirmed"],
   ["niepotwierdzony", "не підтверджено", "not confirmed"],
   ["nie podano (opcjonalny)", "не вказано (необов’язково)", "not set (optional)"],
+  ["nie podano – dodaj adres do wiadomości o koncie", "не вказано – додайте адресу для повідомлень про обліковий запис", "not set – add an address for account messages"],
+  ["Adres e-mail jest wymagany – możesz go zmienić, ale nie usunąć.", "Адреса e-mail обов’язкова – її можна змінити, але не видалити.", "An email address is required – you can change it but not remove it."],
   ["Wyloguj na wszystkich urządzeniach", "Вийти на всіх пристроях", "Sign out on all devices"],
   ["Wspomóż projekt", "Підтримати проєкт", "Support the project"],
   ["Floorsio jest darmowe, bez reklam i bez limitów. Jeśli oszczędza Ci czas, możesz dorzucić się dobrowolnie – na serwer i nowe funkcje. Dziękujemy!", "Floorsio безкоштовна, без реклами й без обмежень. Якщо вона заощаджує вам час, можете добровільно підтримати – на сервер і нові функції. Дякуємо!", "Floorsio is free, with no ads and no limits. If it saves you time, you can chip in voluntarily – for the server and new features. Thank you!"],
