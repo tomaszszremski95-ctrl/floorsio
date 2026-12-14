@@ -181,6 +181,12 @@ a.kpi:hover { background: var(--wylewka-2); }
 .legend i { display: inline-block; width: 14px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
 .met-body { transition: opacity .15s; }
 .met .grid2 { margin-bottom: 16px; }
+.rank { margin-top: 10px; }
+.rank-row + .rank-row { margin-top: 10px; }
+.rank-top { display: grid; grid-template-columns: 1fr auto 52px; gap: 10px; align-items: baseline; }
+.rank-top > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rank-top b, .rank-top .muted { text-align: right; font-variant-numeric: tabular-nums; }
+.rank .meter { margin: 5px 0 0; height: 5px; }
 .meter { height: 6px; border-radius: 99px; background: var(--wylewka-2); margin: 8px 0 4px; overflow: hidden; }
 .meter span { display: block; height: 100%; border-radius: 99px; background: var(--marka); }
 .meter.warn span { background: var(--uwaga); }

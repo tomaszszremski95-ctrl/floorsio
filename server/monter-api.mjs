@@ -67,7 +67,7 @@ function logEvent(type, { u = null, by = null, ip = null, info = '' } = {}) {
   saveEvents();
 }
 // przy zatrzymaniu serwera zapisujemy od razu to, co czeka na zapis
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { if (usersT) saveUsers(); saveEvents(true); writeJSON('activity.json', db.activity); saveSessions(true); saveMetrics(); } catch { /* */ } process.exit(0); });
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { if (usersT) saveUsers(); if (visT) saveVisits(); saveEvents(true); writeJSON('activity.json', db.activity); saveSessions(true); saveMetrics(); } catch { /* */ } process.exit(0); });
 let usersT = null;
 const saveUsers = () => { clearTimeout(usersT); usersT = null; writeJSON('users.json', db.users); };
 // drobne zmiany (ostatnia aktywność, statystyki z synchronizacji) zapisujemy zbiorczo najwyżej co 3 s – plik ze wszystkimi kontami nie jest przepisywany przy każdym żądaniu
@@ -92,6 +92,64 @@ function markActive(uid) {
   const keep = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
   for (const k of Object.keys(db.activity)) if (k < keep) delete db.activity[k];
   saveActivity();
+}
+// ---------- odwiedziny strony floorsio.pl (bez cookies, bez zapisu adresów IP) ----------
+// Strona wysyła POST /api/visit: adres podstrony, domenę, z której ktoś przyszedł, strefę czasową (→ kraj) i szerokość ekranu.
+// Unikalnych liczymy skrótem (losowa sól dnia + IP + przeglądarka) trzymanym tylko w pamięci do końca dnia. Sól nigdy nie trafia
+// na dysk, więc ze skrótu nie da się odtworzyć adresu ani połączyć wizyt z różnych dni. Na dysku tylko liczby dzienne (400 dni).
+const visits = readJSON('visits.json', {});
+let visT = null;
+const saveVisits = () => { clearTimeout(visT); visT = null; writeJSON('visits.json', visits); };
+const saveVisitsSoon = () => { if (!visT) visT = setTimeout(saveVisits, 5000); };
+let visDay = '', visSalt = null, visSeen = new Set();
+const TZ_CC = Object.fromEntries(Object.entries({
+  PL: 'Warsaw', UA: 'Kiev Kyiv Uzhgorod Zaporozhye Simferopol', DE: 'Berlin Busingen', GB: 'London', IE: 'Dublin', NL: 'Amsterdam', BE: 'Brussels',
+  FR: 'Paris', ES: 'Madrid', PT: 'Lisbon', IT: 'Rome', AT: 'Vienna', CH: 'Zurich', CZ: 'Prague', SK: 'Bratislava', HU: 'Budapest', RO: 'Bucharest',
+  BG: 'Sofia', GR: 'Athens', LT: 'Vilnius', LV: 'Riga', EE: 'Tallinn', BY: 'Minsk', MD: 'Chisinau', RU: 'Moscow Kaliningrad', SE: 'Stockholm',
+  NO: 'Oslo', DK: 'Copenhagen', FI: 'Helsinki', HR: 'Zagreb', SI: 'Ljubljana', RS: 'Belgrade', BA: 'Sarajevo', ME: 'Podgorica', MK: 'Skopje',
+  AL: 'Tirane', TR: 'Istanbul', LU: 'Luxembourg', MT: 'Malta', CY: 'Nicosia', GE: 'Tbilisi', IS: 'Reykjavik',
+}).flatMap(([cc, cities]) => cities.split(' ').map((c) => [`Europe/${c}`, cc])).concat([
+  ['Asia/Tbilisi', 'GE'], ['Atlantic/Reykjavik', 'IS'], ['Atlantic/Canary', 'ES'], ['Asia/Nicosia', 'CY'], ['Asia/Kolkata', 'IN'], ['Asia/Calcutta', 'IN'],
+  ...'New_York Chicago Denver Los_Angeles Phoenix Anchorage Detroit Indiana/Indianapolis Boise'.split(' ').map((c) => [`America/${c}`, 'US']), ['Pacific/Honolulu', 'US'],
+  ...'Toronto Vancouver Edmonton Winnipeg Halifax Regina St_Johns'.split(' ').map((c) => [`America/${c}`, 'CA']),
+  ...'Sydney Melbourne Brisbane Perth Adelaide Hobart Darwin'.split(' ').map((c) => [`Australia/${c}`, 'AU']),
+]));
+const VIS_SRC = [[/(^|\.)tiktok\.com$/, 'TikTok'], [/(^|\.)(google\.[a-z.]+|googleusercontent\.com)$/, 'Google'], [/(^|\.)bing\.com$/, 'Bing'],
+  [/(^|\.)duckduckgo\.com$/, 'DuckDuckGo'], [/(^|\.)(facebook\.com|fb\.com|fb\.me)$/, 'Facebook'], [/(^|\.)instagram\.com$/, 'Instagram'],
+  [/(^|\.)(youtube\.com|youtu\.be)$/, 'YouTube'], [/(^|\.)reddit\.com$/, 'Reddit'], [/(^|\.)(t\.co|twitter\.com|x\.com)$/, 'X (Twitter)'],
+  [/(^|\.)linkedin\.com$/, 'LinkedIn'], [/(^|\.)(wykop\.pl)$/, 'Wykop'], [/(^|\.)(floorsio\.pl|vault3r\.pl)$/, '']];
+function visitSource(ref, utm) {
+  const u = typeof utm === 'string' ? utm.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '').slice(0, 40) : '';
+  const host = typeof ref === 'string' ? ref.trim().toLowerCase().replace(/^www\./, '').slice(0, 80) : '';
+  const name = u || host;
+  if (!name || !/^[a-z0-9.-]+$/.test(name)) return 'Bezpośrednio';
+  for (const [re, label] of VIS_SRC) if (re.test(name) || re.test(`${name}.com`)) return label || 'Bezpośrednio';
+  if (/^android-app$|quicksearchbox/.test(name)) return 'Google';
+  return name;
+}
+const bump = (o, k, max = 300) => { if (!k) return; if (!(k in o) && Object.keys(o).length >= max) k = 'inne'; o[k] = (o[k] || 0) + 1; };
+const VIS_BOT = /bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|python|curl|wget|axios|node-fetch|go-http|java\//i;
+function recordVisit(b, ua, ip) {
+  if (!ua || VIS_BOT.test(ua) || !b || typeof b !== 'object') return;
+  const day = new Date().toISOString().slice(0, 10);
+  if (day !== visDay) {
+    visDay = day; visSalt = randomBytes(32); visSeen = new Set();
+    const keep = new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10);
+    for (const k of Object.keys(visits)) if (k < keep) delete visits[k];
+  }
+  const d = visits[day] || (visits[day] = { pv: 0, uv: 0, pages: {}, src: {}, cc: {}, dev: {}, ev: {} });
+  if (typeof b.ev === 'string') { if (/^(apk|play|app)$/.test(b.ev)) { bump(d.ev, b.ev); saveVisitsSoon(); } return; }
+  const page = typeof b.p === 'string' && /^\/[a-z0-9/._-]{0,80}$/i.test(b.p) ? b.p.replace(/^\/strona\//, '/').replace(/index\.html$/, '').replace(/\.html$/, '') || '/' : '/';
+  d.pv++; bump(d.pages, page, 100);
+  const vid = createHash('sha256').update(visSalt).update(String(ip)).update(ua).digest('base64url').slice(0, 22);
+  if (visSeen.has(vid)) { saveVisitsSoon(); return; }
+  if (visSeen.size < 300000) visSeen.add(vid);
+  d.uv++;
+  bump(d.src, visitSource(b.r, b.s));
+  bump(d.cc, TZ_CC[typeof b.tz === 'string' ? b.tz : ''] || '?', 100);
+  const w = +b.w;
+  bump(d.dev, w > 0 && w < 768 ? 'telefon' : w >= 768 && w < 1100 ? 'tablet' : 'komputer');
+  saveVisitsSoon();
 }
 let sessT = null;
 const saveSessions = (now = false) => { clearTimeout(sessT); if (now) writeJSON('sessions.json', db.sessions); else sessT = setTimeout(() => writeJSON('sessions.json', db.sessions), 2000); };
@@ -801,6 +859,14 @@ async function api(req, res, path) {
     return { ok: true };
   }
 
+  // odwiedziny strony – licznik bez cookies (wysyła go stat.js ze strony); z obcych stron i nadmiar po cichu pomijamy
+  if (path === '/visit' && method === 'POST') {
+    const b = await readBody(req, 4096);
+    const origin = req.headers.origin;
+    if ((!origin || ORIGINS.has(origin)) && !limited(`vis:${ip}`, 120, 3600e3)) recordVisit(b, String(req.headers['user-agent'] || ''), ip);
+    return { ok: true };
+  }
+
   // stare wersje aplikacji wysyłały dane bez szyfrowania – dostają tylko informację o aktualizacji
   if (req.headers['x-floorio'] !== '2' && path !== '/status') fail(426, 'Zaktualizuj aplikację – nowa wersja szyfruje dane w telefonie.');
 
@@ -1059,6 +1125,21 @@ async function api(req, res, path) {
     needAdmin();
     const q = new URL(req.url, 'http://x').searchParams;
     if (path === '/admin/overview' && method === 'GET') return overview();
+    // odwiedziny strony: dzień po dniu + źródła, kraje, podstrony, urządzenia i kliknięcia (pobranie APK, Google Play, aplikacja)
+    if (path === '/admin/visits' && method === 'GET') {
+      const n = [7, 30, 90, 365].includes(+q.get('days')) ? +q.get('days') : 30;
+      const sum = { pages: {}, src: {}, cc: {}, dev: {}, ev: {} }; const days = []; let pv = 0, uv = 0;
+      for (let i = n - 1; i >= 0; i--) {
+        const k = new Date(Date.now() - i * 864e5).toISOString().slice(0, 10), d = visits[k];
+        days.push({ d: k, pv: d?.pv || 0, uv: d?.uv || 0 });
+        if (!d) continue;
+        pv += d.pv; uv += d.uv;
+        for (const f of Object.keys(sum)) for (const [key, v] of Object.entries(d[f] || {})) sum[f][key] = (sum[f][key] || 0) + v;
+      }
+      const top = (o, m = 12) => Object.entries(o).sort((a, b) => b[1] - a[1]).slice(0, m);
+      const today = visits[new Date().toISOString().slice(0, 10)];
+      return { days: n, series: days, pv, uv, today: { pv: today?.pv || 0, uv: today?.uv || 0 }, pages: top(sum.pages), src: top(sum.src), cc: top(sum.cc), dev: top(sum.dev), ev: sum.ev, since: Object.keys(visits).sort()[0] || null };
+    }
     if (path === '/admin/metrics' && method === 'GET') return metrics(q.get('range'));
     if (path === '/admin/settings') {
       if (method === 'PUT') {

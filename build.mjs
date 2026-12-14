@@ -79,8 +79,14 @@ cpSync('media/film', `${out}/film`, { recursive: true }); // filmy z napisami (w
   writeFileSync(`${adm}/index.html`, readFileSync('src/admin/index.html', 'utf8').replaceAll('__VERSION__', av));
   // CSP: aplikacja i strona (panel ma własny, ostrzejszy nagłówek z nginx)
   addCsp(`${app}/index.html`, CSP_APP);
+  // licznik odwiedzin: nginx każe trzymać .js rok w pamięci przeglądarki, więc adres zmienia się razem z treścią
+  const statV = createHash('sha256').update(readFileSync('site/stat.js')).digest('hex').slice(0, 8);
   for (const dir of [out, `${out}/strona`, `${out}/uk`, `${out}/en`]) {
-    for (const f of ['index.html', 'poradnik.html', 'regulamin.html', 'prywatnosc.html', 'usun-konto.html']) if (existsSync(`${dir}/${f}`)) addCsp(`${dir}/${f}`, CSP_SITE);
+    for (const f of ['index.html', 'poradnik.html', 'regulamin.html', 'prywatnosc.html', 'usun-konto.html']) {
+      if (!existsSync(`${dir}/${f}`)) continue;
+      writeFileSync(`${dir}/${f}`, readFileSync(`${dir}/${f}`, 'utf8').replaceAll('src="/stat.js"', `src="/stat.js?v=${statV}"`));
+      addCsp(`${dir}/${f}`, CSP_SITE);
+    }
   }
   signWeb(app, version);
   // APK do pobrania + opis wersji dla automatycznych aktualizacji (GET /api/app-version)

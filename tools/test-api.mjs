@@ -350,6 +350,32 @@ try {
   r = await call('/login', { method: 'POST', body: { login: ['ola'], auth: await auth('ola', 'haslo5678') } }); ok(r.status === 401, 'login jako tablica nie działa');
   r = await call('/login', { method: 'POST', body: { login: JSON.parse('['.repeat(5000) + ']'.repeat(5000)), auth: 'x' } }); ok(r.status === 401 || r.status === 426, `zagnieżdżona tablica jako login – bez błędu serwera (${r.status})`);
   fakeIp = null;
+  // licznik odwiedzin strony
+  const UA = 'Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile';
+  const visit = (body, { ua = UA, ip = '10.66.0.1', origin } = {}) => fetch(`${B}/visit`, { method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8', 'user-agent': ua, 'x-real-ip': ip, ...(origin ? { origin } : {}) }, body: JSON.stringify(body) });
+  let vr = await visit({ p: '/', r: 'www.tiktok.com', tz: 'Europe/Warsaw', w: 390 }); ok(vr.status === 200, 'licznik: wizyta przyjęta bez logowania i bez x-floorio');
+  await visit({ p: '/poradnik.html', r: '', tz: 'Europe/Warsaw', w: 390 });
+  await visit({ p: '/uk/', r: 'google.com', tz: 'Europe/Kyiv', w: 1440 }, { ip: '10.66.0.2', ua: 'Mozilla/5.0 (Windows NT 10.0) Chrome/131' });
+  await visit({ p: '/', s: 'tiktok', tz: 'America/New_York', w: 1440 }, { ip: '10.66.0.3', ua: 'Mozilla/5.0 (Windows NT 10.0) Chrome/131' });
+  await visit({ p: '/', r: 'evil.example', tz: 'Europe/Warsaw' }, { ip: '10.66.0.4', origin: 'https://evil.example' });
+  await visit({ p: '/', tz: 'Europe/Warsaw' }, { ip: '10.66.0.5', ua: 'Mozilla/5.0 (compatible; Googlebot/2.1)' });
+  await visit({ ev: 'apk' }); await visit({ ev: 'rm -rf' });
+  await visit({ p: '/<script>', r: '<img>', tz: 123, w: 'x' }, { ip: '10.66.0.6' });
+  r = await call('/admin/visits?days=7', { token: admin });
+  const vm = (list) => Object.fromEntries(list);
+  ok(r.j.pv === 5 && r.j.uv === 4, `licznik: wyświetlenia i unikalni (${r.j.pv}/${r.j.uv}; bot i obca strona pominięte)`);
+  ok(vm(r.j.src).TikTok === 2 && vm(r.j.src).Google === 1, `licznik: źródła TikTok (też ?ref=tiktok) i Google (${JSON.stringify(r.j.src)})`);
+  ok(vm(r.j.cc).PL === 1 && vm(r.j.cc).UA === 1 && vm(r.j.cc).US === 1 && vm(r.j.cc)['?'] === 1, `licznik: kraje ze strefy czasowej (${JSON.stringify(r.j.cc)})`);
+  ok(vm(r.j.pages)['/poradnik'] === 1 && vm(r.j.pages)['/uk/'] === 1 && !Object.keys(vm(r.j.pages)).some((k) => k.includes('<')), 'licznik: podstrony bez śmieci');
+  ok(r.j.ev.apk === 1 && Object.keys(r.j.ev).length === 1, 'licznik: kliknięcie „Pobierz APK”, nieznane zdarzenia pominięte');
+  ok(vm(r.j.dev).telefon === 1 && vm(r.j.dev).komputer === 3, `licznik: urządzenia (${JSON.stringify(r.j.dev)})`);
+  ok(r.j.series.length === 7 && r.j.today.uv === 4, 'licznik: 7 dni na wykresie, dziś 4 osoby');
+  fakeIp = '10.77.9.9'; r = await call('/login', { method: 'POST', body: { login: 'nowy0', auth: await auth('nowy0', 'haslo1234') } }); fakeIp = null;
+  r = await call('/admin/visits', { token: r.j.token }); ok(r.status === 403, 'licznik: statystyki tylko dla administratora');
+  r = await call('/admin/visits'); ok(r.status === 401, 'licznik: bez logowania nic nie widać');
+  await new Promise((res) => setTimeout(res, 5600));
+  const vf = readFileSync(join(dir, 'visits.json'), 'utf8');
+  ok(!/10\.66\.|Mozilla|Android|Windows/.test(vf), 'licznik: w pliku nie ma adresów IP ani opisu przeglądarki');
 } finally { srv.kill(); rmSync(dir, { recursive: true, force: true }); }
 console.log(fails ? `\n${fails} BŁĘDÓW` : '\nWszystko OK');
 process.exit(fails ? 1 : 0);

@@ -146,7 +146,7 @@ function loginView(root, msg = '') {
 
 // ===================== SZKIELET =====================
 const PAGES = [
-  ['pulpit', 'Pulpit'], ['serwer', 'Serwer'], ['skrzynka', 'Skrzynka'], ['zgloszenia', 'Zgłoszenia'], ['bledy', 'Błędy aplikacji'], ['konta', 'Konta'], ['zaproszenia', 'Zaproszenia'], ['poczta', 'Wysyłka e-maili'], ['ustawienia', 'Ustawienia'], ['dziennik', 'Dziennik'],
+  ['pulpit', 'Pulpit'], ['strona', 'Strona www'], ['serwer', 'Serwer'], ['skrzynka', 'Skrzynka'], ['zgloszenia', 'Zgłoszenia'], ['bledy', 'Błędy aplikacji'], ['konta', 'Konta'], ['zaproszenia', 'Zaproszenia'], ['poczta', 'Wysyłka e-maili'], ['ustawienia', 'Ustawienia'], ['dziennik', 'Dziennik'],
 ];
 const counts = {};
 let mainEl = null, navEl = null;
@@ -320,6 +320,62 @@ function whenAt(t, step) {
 const pct1 = (v) => `${nf(v, v < 10 ? 1 : 0)}%`;
 const rate = (v) => `${bytes(v).replace(' KB', ' kB')}/s`;
 const rateAxis = (v) => (v >= 1048576 ? `${nf(v / 1048576, 1)} MB/s` : v >= 1024 ? `${nf(v / 1024)} kB/s` : `${nf(v)} B/s`);
+
+// ===================== STRONA WWW (odwiedziny floorsio.pl) =====================
+const VIS_RANGES = [[7, '7 dni'], [30, '30 dni'], [90, '90 dni'], [365, 'Rok']];
+let visRange = 30;
+const regionNames = (() => { try { return new Intl.DisplayNames(['pl'], { type: 'region' }); } catch { return null; } })();
+const ccLabel = (c) => (c === '?' ? 'Nie wiadomo' : c === 'inne' ? 'Inne' : `${String.fromCodePoint(...[...c].map((ch) => 0x1f1a5 + ch.charCodeAt(0)))} ${regionNames?.of(c) || c}`);
+const PAGE_LABEL = { '/': 'Strona główna', '/uk/': 'Strona główna – ukraińska', '/en/': 'Strona główna – angielska', '/poradnik': 'Poradnik', '/regulamin': 'Regulamin', '/prywatnosc': 'Polityka prywatności', '/usun-konto': 'Usuwanie konta' };
+const DEV_LABEL = { telefon: 'Telefon', tablet: 'Tablet', komputer: 'Komputer' };
+async function strona() {
+  const wrap = h('div', {});
+  const chips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Zakres czasu' });
+  const body = h('div', {});
+  const load = async () => {
+    body.style.opacity = '.5';
+    try { body.replaceChildren(...visView(await api(`/admin/visits?days=${visRange}`))); } catch (e) { toast(e.message, true); }
+    body.style.opacity = '';
+  };
+  const drawChips = () => chips.replaceChildren(...VIS_RANGES.map(([k, l]) => h('button', { type: 'button', class: `chip ${k === visRange ? 'on' : ''}`, 'aria-pressed': String(k === visRange), onclick: () => { if (visRange === k) return; visRange = k; drawChips(); load(); } }, l)));
+  drawChips();
+  await load();
+  wrap.append(head('Strona www', 'Odwiedziny floorsio.pl: ilu ludzi, skąd przychodzą i co klikają. Bez cookies i bez zapisu adresów IP.'), h('div', { class: 'toolbar' }, chips), body);
+  return wrap;
+}
+function visView(v) {
+  const kpi = (val, l, s) => h('div', { class: 'kpi' }, h('div', { class: 'v' }, val), h('div', { class: 'l' }, l), h('div', { class: 's' }, s));
+  const ev = v.ev || {};
+  const per = v.days === 365 ? 'w roku' : `w ${v.days} dni`;
+  // lista z paskiem udziału: nazwa, liczba, procent (tekst zawsze obok paska, nie sam kolor)
+  const ranked = (title, sub, rows, label) => {
+    const tot = rows.reduce((a, [, n]) => a + n, 0);
+    return h('div', { class: 'card' }, h('h2', {}, title), sub ? h('div', { class: 'chart-sum' }, sub) : null,
+      rows.length ? h('div', { class: 'rank' }, rows.map(([k, n]) => {
+        const pct = tot ? (100 * n) / tot : 0;
+        return h('div', { class: 'rank-row' }, h('div', { class: 'rank-top' }, h('span', {}, label(k)), h('b', {}, nf(n)), h('span', { class: 'muted' }, `${nf(pct, pct < 10 ? 1 : 0)}%`)),
+          h('div', { class: 'meter' }, h('span', { style: `width:${Math.max(1, pct)}%` })));
+      })) : h('p', { class: 'muted' }, 'Jeszcze brak danych w tym okresie.'));
+  };
+  const every = v.days <= 7 ? 1 : v.days <= 30 ? 7 : v.days <= 90 ? 14 : 60;
+  const data = v.series.map((d) => { const dt = new Date(`${d.d}T12:00`); return { label: `${dt.getDate()}.${dt.getMonth() + 1}`, value: d.uv, tip: `${dt.getDate()} ${MON[dt.getMonth()]}: ${plural(d.uv, 'odwiedzający', 'odwiedzających', 'odwiedzających')}, ${plural(d.pv, 'wyświetlenie', 'wyświetlenia', 'wyświetleń')}` }; });
+  return [
+    h('div', { class: 'kpis' },
+      kpi(nf(v.uv), 'Odwiedzający', `dziś ${nf(v.today.uv)} · ${per}`),
+      kpi(nf(v.pv), 'Wyświetlenia stron', `dziś ${nf(v.today.pv)} · ${v.uv ? nf(v.pv / v.uv, 1) : 0} na osobę`),
+      kpi(nf(ev.apk || 0), 'Pobrania APK', `kliknięcia „Pobierz” ${per}`),
+      kpi(nf((ev.app || 0) + (ev.play || 0)), 'Otwarcia aplikacji', `w przeglądarce ${nf(ev.app || 0)} · Google Play ${nf(ev.play || 0)}`)),
+    h('div', { class: 'card' }, h('h2', {}, 'Odwiedzający dzień po dniu'),
+      h('div', { class: 'chart-sum' }, 'Każda osoba liczy się raz dziennie. Ta sama osoba w dwa różne dni to dwie wizyty.'),
+      barChart(data, { every })),
+    h('div', { class: 'grid2', style: 'margin-top:16px' },
+      ranked('Skąd przychodzą', 'Strona, z której ktoś kliknął link do floorsio.pl. „Bezpośrednio” to wpisany adres, zakładka albo aplikacja bez informacji o źródle.', v.src, (k) => k),
+      ranked('Z jakiego kraju', 'Według strefy czasowej telefonu lub komputera – w przybliżeniu, bez miast.', v.cc, ccLabel),
+      ranked('Najczęściej oglądane', null, v.pages, (k) => PAGE_LABEL[k] || k),
+      ranked('Urządzenia', null, v.dev, (k) => DEV_LABEL[k] || k)),
+    h('p', { class: 'hint', style: 'margin-top:14px' }, v.since ? `Liczymy od ${new Date(`${v.since}T12:00`).toLocaleDateString('pl-PL')}. ` : '', 'Roboty wyszukiwarek nie są liczone. Linki z TikToka i innych serwisów możesz oznaczyć, dopisując ?ref=nazwa (np. floorsio.pl/?ref=tiktok).'),
+  ];
+}
 
 // ===================== SERWER (zasoby VPS) =====================
 const MET_RANGES = [['1h', '1 godzina'], ['24h', '24 godziny'], ['7d', '7 dni'], ['30d', '30 dni']];
@@ -1159,5 +1215,5 @@ async function bledy() {
   ];
 }
 
-const VIEWS = { pulpit, serwer, skrzynka, zgloszenia, bledy, konta, zaproszenia, poczta, ustawienia, dziennik };
+const VIEWS = { pulpit, strona, serwer, skrzynka, zgloszenia, bledy, konta, zaproszenia, poczta, ustawienia, dziennik };
 render();
