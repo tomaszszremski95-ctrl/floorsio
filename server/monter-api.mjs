@@ -67,8 +67,20 @@ function logEvent(type, { u = null, by = null, ip = null, info = '' } = {}) {
   saveEvents();
 }
 // przy zatrzymaniu serwera zapisujemy od razu to, co czeka na zapis
-for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { saveEvents(true); writeJSON('activity.json', db.activity); saveSessions(true); saveMetrics(); } catch { /* */ } process.exit(0); });
-const saveUsers = () => writeJSON('users.json', db.users);
+for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { try { if (usersT) saveUsers(); saveEvents(true); writeJSON('activity.json', db.activity); saveSessions(true); saveMetrics(); } catch { /* */ } process.exit(0); });
+let usersT = null;
+const saveUsers = () => { clearTimeout(usersT); usersT = null; writeJSON('users.json', db.users); };
+// drobne zmiany (ostatnia aktywność, statystyki z synchronizacji) zapisujemy zbiorczo najwyżej co 3 s – plik ze wszystkimi kontami nie jest przepisywany przy każdym żądaniu
+const saveUsersSoon = () => { if (!usersT) usersT = setTimeout(saveUsers, 3000); };
+// adresy IP, z których konto działało (tylko w pamięci i tylko jako skrót): cudze złe próby logowania nie blokują właściciela
+const knownIps = new Map();
+const markIp = (uid, ip) => {
+  if (!ip) return;
+  let m = knownIps.get(uid); if (!m) knownIps.set(uid, (m = new Map()));
+  const k = sha(`ip:${ip}`); m.delete(k); m.set(k, Date.now());
+  if (m.size > 20) m.delete(m.keys().next().value);
+};
+const knownIp = (uid, ip) => { const t = knownIps.get(uid)?.get(sha(`ip:${ip}`)); return !!t && Date.now() - t < 30 * 864e5; };
 const saveInvites = () => writeJSON('invites.json', db.invites);
 let actT = null;
 const saveActivity = () => { clearTimeout(actT); actT = setTimeout(() => writeJSON('activity.json', db.activity), 3000); };
@@ -549,7 +561,8 @@ function setEmail(u, email) {
   if (e !== u.email) { u.email = e; u.emailVerified = false; saveUsers(); }
   return true;
 }
-const cleanLogin = (s) => String(s || '').trim().toLowerCase();
+// login tylko jako krótki tekst: obiekt, tablica albo kilkumegabajtowy napis nie trafia do pamięci (np. jako klucz limitu prób)
+const cleanLogin = (s) => (typeof s === 'string' && s.length <= 200 ? s.trim().toLowerCase() : '');
 const LOGIN_RE = /^[a-z0-9][a-z0-9._@+-]{2,59}$/;
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 const fail = (status, msg) => { throw new HttpError(status, msg); };
@@ -724,11 +737,14 @@ function findInvite(token) {
 const GONE_HEADERS = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'X-Robots-Tag': 'noindex', 'Referrer-Policy': 'no-referrer',
   'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'" };
 const GONE_PAGE = '<!DOCTYPE html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><meta name="robots" content="noindex"><body style="font-family:system-ui;padding:40px;text-align:center;color:#444"><h2>Ta oferta nie jest już dostępna</h2><p>Skontaktuj się z wykonawcą.</p><p style="opacity:.7">Ця пропозиція більше недоступна · This offer is no longer available</p>';
-function readBody(req) {
+// zwykłe żądania są małe; 30 MB przyjmujemy tylko tam, gdzie to potrzebne (zlecenia ze zdjęciami, poczta z załącznikami)
+const SMALL_BODY = 256 * 1024;
+function readBody(req, max = SMALL_BODY) {
   return new Promise((ok, bad) => {
     let size = 0; const chunks = [];
-    req.on('data', (c) => { size += c.length; if (size > MAX_BODY) { bad(new HttpError(413, 'Za duże dane')); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => { if (!size) return ok({}); try { ok(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch { bad(new HttpError(400, 'Błędny JSON')); } });
+    // za duże: odpowiadamy 413 i zamykamy połączenie (reszty nie trzymamy w pamięci; nginx i tak tnie powyżej 30 MB)
+    req.on('data', (c) => { size += c.length; if (size > max) { if (!req.tooBig) { chunks.length = 0; req.tooBig = true; bad(new HttpError(413, 'Za duże dane')); setTimeout(() => req.destroy(), 5000).unref(); } } else if (!req.tooBig) chunks.push(c); });
+    req.on('end', () => { if (req.tooBig) return; if (!size) return ok({}); try { ok(JSON.parse(Buffer.concat(chunks).toString('utf8'))); } catch { bad(new HttpError(400, 'Błędny JSON')); } });
     req.on('error', bad);
   });
 }
@@ -744,7 +760,7 @@ async function api(req, res, path) {
     const s = db.sessions[sessKey];
     if (s && s.exp > Date.now()) {
       me = db.users.find((u) => u.id === s.uid && !u.blocked) || null;
-      if (me) { const now = Date.now(); if (now - (s.seen || 0) > 60e3) { s.seen = now; me.lastSeen = new Date(now).toISOString(); saveSessions(); saveUsers(); markActive(me.id); } }
+      if (me) { const now = Date.now(); if (now - (s.seen || 0) > 60e3) { s.seen = now; me.lastSeen = new Date(now).toISOString(); saveSessions(); saveUsersSoon(); markActive(me.id); markIp(me.id, ipOf(req)); } }
     }
   }
   const needUser = () => { if (!me) fail(401, 'Zaloguj się ponownie.'); return me; };
@@ -836,7 +852,7 @@ async function api(req, res, path) {
         fail(502, 'Nie udało się wysłać e-maila na ten adres – sprawdź, czy jest poprawny, albo spróbuj innego.');
       }
     }
-    u.lastSeen = u.created; saveUsers(); markActive(u.id);
+    u.lastSeen = u.created; saveUsers(); markActive(u.id); markIp(u.id, ip);
     if (!verifyFirst && mailOn() && u.email) sendVerify(u, { welcome: true }).catch((e) => console.error('mail:', e.message));
     if (inv) { delete db.invites[inv.key]; saveInvites(); }
     if (role === 'admin') ensureSetupCode();
@@ -847,9 +863,11 @@ async function api(req, res, path) {
   if (path === '/login' && method === 'POST') {
     const b = await readBody(req);
     const login = cleanLogin(b.login);
-    if (limited(`login:${ip}`, 20, 900e3) || limited(`login:${login}`, 10, 900e3)) fail(429, 'Za dużo nieudanych prób – odczekaj 15 minut.');
-    const auth = needAuth(b.auth);
     const u = db.users.find((x) => x.login === login);
+    // limit na konto chroni przed zgadywaniem hasła z wielu adresów; z adresu, z którego właściciel już korzystał, ma własny limit –
+    // obcy nie zablokuje mu logowania samymi złymi próbami
+    if (limited(`login:${ip}`, 20, 900e3) || (limited(`login:${login}`, 10, 900e3) && !(u && knownIp(u.id, ip) && !limited(`login:${login}:${ip}`, 10, 900e3)))) fail(429, 'Za dużo nieudanych prób – odczekaj 15 minut.');
+    const auth = needAuth(b.auth);
     let ok = false;
     if (u && u.kdf === 1) ok = await checkPw(u, auth);
     else if (u) {
@@ -878,7 +896,7 @@ async function api(req, res, path) {
       }
       hits.delete(`otp:${u.id}`);
     }
-    hits.delete(`login:${login}`);
+    hits.delete(`login:${login}`); hits.delete(`login:${login}:${ip}`); markIp(u.id, ip);
     // „zapamiętaj to urządzenie na 30 dni”: tylko po prawdziwym kodzie (nie po kluczu odzyskiwania – wtedy 2FA i tak się wyłącza)
     const trust = b.remember === true && u.totp && (how === 'totp' || how === 'backup') ? newTrust(u, req) : undefined;
     logEvent('login', { u, ip, info: [how === 'totp' ? 'z kodem 2FA' : how === 'backup' ? `kodem zapasowym (zostało ${u.totp.backup.length})` : how === 'recovery' ? '2FA wyłączone kluczem odzyskiwania' : how === 'trusted' ? 'zapamiętane urządzenie (bez kodu 2FA)' : '', trust ? `urządzenie zapamiętane na ${TRUST_DAYS} dni` : ''].filter(Boolean).join(', ') });
@@ -1032,7 +1050,7 @@ async function api(req, res, path) {
     // konto bez potwierdzonego e-maila jeszcze nie działa – ani zapis, ani odczyt zleceń
     if (isPending(me)) throw Object.assign(new HttpError(403, `Potwierdź adres e-mail – link wysłaliśmy na ${me.email}. Konto zacznie działać po kliknięciu linku.`), { body: { verify: true } });
     if (method === 'GET') return getState(me.id);
-    if (method === 'PUT') return saveStateReq(me, await readBody(req));
+    if (method === 'PUT') return saveStateReq(me, await readBody(req, MAX_BODY));
   }
 
 
@@ -1220,7 +1238,7 @@ async function api(req, res, path) {
     if (path === '/admin/inbox/send' && method === 'POST') {
       if (!mbox) fail(400, 'Najpierw ustaw skrzynkę.');
       if (limited(`mbsend:${me.id}`, 120, 3600e3)) fail(429, 'Za dużo wysyłek – spróbuj za godzinę.');
-      const b = await readBody(req);
+      const b = await readBody(req, MAX_BODY);
       const addrs = (v) => parseAddrs(String(Array.isArray(v) ? v.join(',') : v || '').replace(/;/g, ',')).map((a) => { if (!EMAIL_RE.test(a.email)) fail(400, `Niepoprawny adres: ${a.email.slice(0, 80)}`); return a; });
       const raw0 = String(Array.isArray(b.to) ? b.to.join(',') : b.to || '') + String(b.cc || '') + String(b.bcc || '');
       const to = addrs(b.to), cc = addrs(b.cc), bcc = addrs(b.bcc);
@@ -1406,7 +1424,7 @@ function saveStateReq(u, b) {
   const cur = getState(u.id);
   if (+b.baseRev !== cur.rev) throw Object.assign(new HttpError(409, 'Dane zmieniły się na innym urządzeniu.'), { body: cur });
   const s = putState(u.id, { v: 1, kid: d.kid, z: d.z ? 1 : 0, iv: d.iv, ct: d.ct });
-  const st = cleanStats(b.stats); if (st) { u.stats = st; saveUsers(); }
+  const st = cleanStats(b.stats); if (st) { u.stats = st; saveUsersSoon(); }
   return { rev: s.rev, updated: s.updated };
 }
 
@@ -1429,7 +1447,7 @@ createServer(async (req, res) => {
   }
   if (url.pathname.startsWith('/api/')) {
     if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
-    const send = (status, body) => { res.writeHead(status, { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(JSON.stringify(body)); };
+    const send = (status, body) => { res.writeHead(status, { ...cors, 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', ...(req.tooBig ? { Connection: 'close' } : {}) }); res.end(JSON.stringify(body)); };
     try { send(200, await api(req, res, url.pathname.slice(4))); }
     catch (e) {
       if (e instanceof HttpError) send(e.status, { error: e.message, ...(e.body || {}) });

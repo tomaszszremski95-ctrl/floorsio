@@ -339,6 +339,17 @@ try {
   r = await call('/register', { method: 'POST', body: { login: 'nowy0', auth: await auth('nowy0', 'haslo1234') } }); ok(r.status === 200, 'limit kont: 0 = bez limitu');
   fakeIp = null;
   let last; for (let i = 0; i < 12; i++) last = await call('/login', { method: 'POST', body: { login: 'ola', auth: await auth('ola', 'zle') } }); ok(last.status === 429, 'limit prób logowania');
+  // obcy z wielu adresów nie zablokuje właścicielowi logowania z jego zwykłego adresu (konto „nowy0” używane z 127.0.0.1)
+  fakeIp = '10.77.9.9'; r = await call('/login', { method: 'POST', body: { login: 'nowy0', auth: await auth('nowy0', 'haslo1234') } }); ok(r.status === 200, 'blokada konta: właściciel loguje się ze swojego adresu');
+  for (let i = 0; i < 12; i++) { fakeIp = `10.77.0.${i + 1}`; await call('/login', { method: 'POST', body: { login: 'nowy0', auth: await auth('nowy0', `zle${i}`) } }); }
+  fakeIp = '10.77.1.1'; r = await call('/login', { method: 'POST', body: { login: 'nowy0', auth: await auth('nowy0', 'haslo1234') } }); ok(r.status === 429, 'blokada konta: z nowego adresu po cudzych próbach – czekaj');
+  fakeIp = '10.77.9.9'; r = await call('/login', { method: 'POST', body: { login: 'nowy0', auth: await auth('nowy0', 'haslo1234') } }); ok(r.status === 200, 'blokada konta: właściciel ze swojego adresu loguje się mimo cudzych prób');
+  // ogromne i dziwne dane w zwykłych żądaniach
+  fakeIp = '10.77.2.1'; r = await call('/login', { method: 'POST', body: { login: 'x'.repeat(300 * 1024), auth: 'x' } }); ok(r.status === 413, 'zwykłe żądanie > 256 KB odrzucone');
+  r = await call('/login', { method: 'POST', body: { login: 'y'.repeat(200 * 1024), auth: await auth('y', 'haslo1234') } }); ok(r.status === 401, 'długi login odrzucony bez trzymania go w pamięci');
+  r = await call('/login', { method: 'POST', body: { login: ['ola'], auth: await auth('ola', 'haslo5678') } }); ok(r.status === 401, 'login jako tablica nie działa');
+  r = await call('/login', { method: 'POST', body: { login: JSON.parse('['.repeat(5000) + ']'.repeat(5000)), auth: 'x' } }); ok(r.status === 401 || r.status === 426, `zagnieżdżona tablica jako login – bez błędu serwera (${r.status})`);
+  fakeIp = null;
 } finally { srv.kill(); rmSync(dir, { recursive: true, force: true }); }
 console.log(fails ? `\n${fails} BŁĘDÓW` : '\nWszystko OK');
 process.exit(fails ? 1 : 0);
