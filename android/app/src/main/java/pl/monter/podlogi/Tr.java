@@ -27,6 +27,8 @@ final class Tr {
         p("Aktualizacja została pobrana. Uruchom aplikację ponownie, żeby ją zainstalować – Twoje dane zostają.", "Оновлення завантажено. Перезапустіть застосунок, щоб установити його – ваші дані збережуться.", "The update has been downloaded. Restart the app to install it – your data stays.");
         p("Uruchom ponownie", "Перезапустити", "Restart");
         p("Później", "Пізніше", "Later");
+        p("Sklep Play nie zgłasza nowej wersji – otwieram stronę Floorsio w sklepie", "Play Маркет не показує нової версії – відкриваю сторінку Floorsio в магазині", "Google Play reports no new version – opening the Floorsio page in the store");
+        p("Nie udało się sprawdzić aktualizacji – otwieram stronę Floorsio w Sklepie Play", "Не вдалося перевірити оновлення – відкриваю сторінку Floorsio в Play Маркеті", "Could not check for updates – opening the Floorsio page in Google Play");
     }
 
     static String t(String pl) {

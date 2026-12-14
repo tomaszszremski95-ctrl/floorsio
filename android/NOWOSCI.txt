@@ -1,5 +1,2 @@
-Poprawki aplikacji przychodzą same – bez instalowania nowej wersji
-Konto zaczyna działać po potwierdzeniu e-maila – ekran z przypomnieniem i ponownym wysłaniem linku
-Wycena po ukraińsku i angielsku przetłumaczona w całości
-Aktualizacje instalują się prosto z aplikacji
-Błędy aplikacji zgłaszają się same (bez danych klientów), więc szybciej je naprawimy
+Poprawki aplikacji z serwera są podpisane – telefon uruchamia tylko kod wydany przez Floorsio
+Dodatkowa ochrona przed złośliwym kodem na stronach aplikacji

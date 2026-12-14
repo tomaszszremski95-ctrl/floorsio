@@ -1,0 +1,9 @@
+[Unit]
+Description=Kopia zapasowa danych Floorsio
+
+[Service]
+Type=oneshot
+Environment=BACKUP_GROUP=__GROUP__
+ExecStart=/usr/local/sbin/floorsio-backup
+Nice=10
+IOSchedulingClass=idle

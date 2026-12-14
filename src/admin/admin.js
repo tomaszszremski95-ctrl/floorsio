@@ -510,7 +510,9 @@ async function konta(id) {
   const csv = () => {
     const rows = [['login', 'nazwa', 'rola', 'zablokowane', 'e-mail', 'e-mail potwierdzony', 'klucz odzyskiwania', '2FA', 'założone', 'ostatnio', 'zlecenia', 'pomieszczenia', 'm2', 'dane (B)', 'urządzenia'],
       ...users.map((u) => [u.login, u.name, u.role, u.blocked ? 'tak' : 'nie', u.email, u.emailVerified ? 'tak' : 'nie', u.recovery ? 'tak' : 'nie', u.twofa ? 'tak' : 'nie', u.created, u.lastSeen || '', u.projects, u.rooms, u.area, u.size, u.sessions])];
-    const text = '﻿' + rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    // tekst zaczynający się od = + - @ (albo tab/CR) Excel/Calc wzięłyby za formułę – apostrof robi z niego zwykły tekst
+    const cell = (c) => { const s = String(c ?? ''); return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`; };
+    const text = '﻿' + rows.map((r) => r.map(cell).join(';')).join('\r\n');
     const a = h('a', { href: URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' })), download: `floorsio-konta-${new Date().toISOString().slice(0, 10)}.csv` });
     document.body.append(a); a.click(); a.remove();
   };

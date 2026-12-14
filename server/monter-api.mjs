@@ -410,6 +410,21 @@ const mboxPub = () => (mbox ? { email: mbox.email, name: mbox.name, imapHost: mb
 const imap = imapPool(() => mbox);
 // własny serwer poczty (deploy/poczta-serwer.sh): Dovecot czyta hasła z tego pliku – hasło skrzynki ustawia panel
 const LOCAL_MAIL_USERS = process.env.MONTER_MAIL_USERS || '/var/lib/floorsio-mail/users';
+/** Plik haseł Dovecota zapisany atomowo (plik obok + podmiana) z tymi samymi uprawnieniami i grupą (dovecot musi go czytać).
+ *  Gdy nie da się ustawić grupy – zapis wprost, jak wcześniej (lepiej niż plik, którego Dovecot nie przeczyta). */
+function writeMailUsers(text) {
+  let st = null;
+  try { st = statSync(LOCAL_MAIL_USERS); } catch { /* pierwszy zapis */ }
+  const tmp = `${LOCAL_MAIL_USERS}.tmp`;
+  try {
+    writeFileSync(tmp, text, { mode: 0o640 });
+    if (st) { fs.chownSync(tmp, st.uid, st.gid); chmodSync(tmp, st.mode & 0o777); }
+    renameSync(tmp, LOCAL_MAIL_USERS);
+  } catch {
+    try { unlinkSync(tmp); } catch { /* nie było */ }
+    writeFileSync(LOCAL_MAIL_USERS, text);
+  }
+}
 const LOCAL_IMAP = process.env.MONTER_LOCAL_IMAP || `${MAIL_DOMAIN}:993`;
 const localMailOn = () => existsSync(LOCAL_MAIL_USERS);
 const LOCAL_BOX = () => `contact@${MAIL_DOMAIN}`;
@@ -1055,7 +1070,7 @@ async function api(req, res, path) {
       if (!keep) {
         const lines = readFileSync(LOCAL_MAIL_USERS, 'utf8').split('\n').filter((l) => l.trim() && !l.toLowerCase().startsWith(`${email}:`));
         lines.push(`${email}:{SHA512-CRYPT}${sha512crypt(pass)}::::::`);
-        writeFileSync(LOCAL_MAIL_USERS, `${lines.join('\n')}\n`);
+        writeMailUsers(`${lines.join('\n')}\n`);
       }
       const [host, port] = LOCAL_IMAP.split(':');
       const next = { email, name: String(b.name ?? mbox?.name ?? 'Floorsio').trim().slice(0, 80), imapHost: host, imapPort: +port || 993, user: email, pass,
@@ -1374,7 +1389,9 @@ createServer(async (req, res) => {
   const km = url.pathname.match(/^\/k\/([A-Za-z0-9_-]{8,40})\/?$/);
   if (km && (req.method === 'GET' || req.method === 'HEAD')) { res.writeHead(410, GONE_HEADERS); return res.end(GONE_PAGE); }
   if (!STATIC) { res.writeHead(404); return res.end(); }
-  const p = normalize(decodeURIComponent(url.pathname)).replace(/^([/\\])+/, '');
+  let path;
+  try { path = decodeURIComponent(url.pathname); } catch { res.writeHead(400); return res.end(); }
+  const p = normalize(path).replace(/^([/\\])+/, '');
   const file = join(STATIC, !p || /[/\\]$/.test(p) ? `${p}index.html` : p);
   if (!file.startsWith(STATIC)) { res.writeHead(403); return res.end(); }
   try { const data = await readFile(file); res.writeHead(200, { 'Content-Type': TYPES[extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-store' }); res.end(data); }

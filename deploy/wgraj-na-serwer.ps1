@@ -18,12 +18,16 @@ if ($givenKey) { $Key = $givenKey }
 if (-not $Server -or -not $Key) { throw "Podaj -Server i -Key albo utwórz deploy\serwer.local.ps1" }
 Set-Location (Split-Path $PSScriptRoot -Parent)
 if (-not (Test-Path dist-web\index.html)) { throw "Brak dist-web\index.html - najpierw: node build.mjs --web" }
+# bez podpisu APK ze strony (od 2.20) nie przyjmie nowej wersji aplikacji – lepiej nie wgrywać
+if (-not (Test-Path dist-web\app\web-sig.json)) { throw "Brak dist-web\app\web-sig.json (podpis kodu aplikacji) - sprawdź klucz w %USERPROFILE%\floorsio-podpis i zbuduj ponownie" }
 
 $stage = Join-Path $env:TEMP 'monter-deploy'
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory $stage | Out-Null
 tar -czf "$stage\web.tgz" -C dist-web .
-Copy-Item server\monter-api.mjs, server\mailbox.mjs, deploy\monter-api.service, deploy\monter.vault3r.pl.conf, deploy\floorsio.pl.conf, deploy\patch-nginx.mjs, deploy\floorsio-headers.conf $stage
+Copy-Item server\monter-api.mjs, server\mailbox.mjs, deploy\monter-api.service, deploy\monter.vault3r.pl.conf, deploy\floorsio.pl.conf, deploy\patch-nginx.mjs, deploy\floorsio-headers.conf, deploy\floorsio-backup.service, deploy\floorsio-backup.timer $stage
+$bk = [IO.File]::ReadAllText((Resolve-Path deploy\floorsio-backup.sh)) -replace "`r`n", "`n"
+[IO.File]::WriteAllText("$stage\floorsio-backup.sh", $bk, (New-Object System.Text.UTF8Encoding $false))
 # skrypt powłoki musi mieć końce linii LF
 $sh = [IO.File]::ReadAllText((Resolve-Path deploy\install-monter.sh)) -replace "`r`n", "`n"
 [IO.File]::WriteAllText("$stage\install-monter.sh", $sh, (New-Object System.Text.UTF8Encoding $false))

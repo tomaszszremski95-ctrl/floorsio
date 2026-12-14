@@ -39,9 +39,53 @@ final class StoreUpdates {
         mgr.registerListener(listener);
     }
 
+    private boolean reported; // błąd sklepu zgłaszamy do panelu raz na uruchomienie
+
     /** Przy starcie i po każdym powrocie do aplikacji. */
     void onResume() {
-        mgr.getAppUpdateInfo().addOnSuccessListener(this::handle); // błąd (np. brak Sklepu Play) – po prostu nic
+        mgr.getAppUpdateInfo()
+                .addOnSuccessListener(this::handle)
+                .addOnFailureListener((e) -> report(e)); // np. brak Sklepu Play – okna nie ma, ale błąd trafia do panelu
+    }
+
+    /** Przycisk „Sprawdź aktualizacje”: pytamy sklep od razu. Brak nowej wersji albo błąd – otwieramy stronę w Sklepie Play
+     *  (sklep bywa szybszy niż jego odpowiedź dla aplikacji, a tam widać przycisk „Aktualizuj”). */
+    void checkNow() {
+        mgr.getAppUpdateInfo()
+                .addOnSuccessListener((info) -> {
+                    if (info.installStatus() == InstallStatus.DOWNLOADED) { promptRestart(); return; }
+                    if (info.updateAvailability() == UpdateAvailability.UPDATE_AVAILABLE && info.isUpdateTypeAllowed(AppUpdateType.FLEXIBLE)) {
+                        prefs.edit().remove("declined").apply();
+                        offered = false;
+                        handle(info);
+                        if (offered) return;
+                    } else if (info.updateAvailability() == UpdateAvailability.DEVELOPER_TRIGGERED_UPDATE_IN_PROGRESS) {
+                        return; // pobiera się – po pobraniu zapytamy o ponowne uruchomienie
+                    }
+                    openStore(Tr.t("Sklep Play nie zgłasza nowej wersji – otwieram stronę Floorsio w sklepie"));
+                })
+                .addOnFailureListener((e) -> {
+                    report(e);
+                    openStore(Tr.t("Nie udało się sprawdzić aktualizacji – otwieram stronę Floorsio w Sklepie Play"));
+                });
+    }
+
+    private void openStore(String msg) {
+        act.runOnUiThread(() -> {
+            android.widget.Toast.makeText(act, msg, android.widget.Toast.LENGTH_LONG).show();
+            String id = act.getPackageName();
+            try {
+                act.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=" + id)));
+            } catch (Exception e) {
+                try { act.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://play.google.com/store/apps/details?id=" + id))); } catch (Exception ignored) { }
+            }
+        });
+    }
+
+    private void report(Exception e) {
+        if (reported || !(act instanceof MainActivity)) return;
+        reported = true;
+        ((MainActivity) act).reportNative("Sklep Play – sprawdzanie aktualizacji: " + e);
     }
 
     private void handle(AppUpdateInfo info) {

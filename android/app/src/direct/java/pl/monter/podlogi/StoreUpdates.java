@@ -12,5 +12,7 @@ final class StoreUpdates {
 
     void onActivityResult(int res) { }
 
+    void checkNow() { }
+
     void destroy() { }
 }

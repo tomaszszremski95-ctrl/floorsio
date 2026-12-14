@@ -34,6 +34,8 @@ export function reportError(err, kind = 'error') {
 }
 
 installErrorReporting();
+// błędy z kodu Androida (np. Sklep Play nie odpowiada) – MainActivity.reportNative
+window.__reportNative = (m) => reportError({ message: String(m), stack: '\n    at android' }, 'error');
 
 export function installErrorReporting() {
   window.addEventListener('error', (e) => {

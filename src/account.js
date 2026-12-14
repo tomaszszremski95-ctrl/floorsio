@@ -568,7 +568,13 @@ const appVersion = () => { try { return +(window.AndroidBridge?.getVersionCode?.
 const appStore = () => { try { return String(window.AndroidBridge?.store?.() || 'direct'); } catch { return 'direct'; } };
 export async function checkUpdate(manual = false) {
   if (!IS_APK) { if (manual) toast(t("Wersja w przeglądarce aktualizuje się sama.")); return; }
-  if (appStore() === 'play') { if (manual) toast(t("Aktualizacje przychodzą ze Sklepu Google Play.")); return; }
+  if (appStore() === 'play') {
+    if (!manual) return;
+    // pyta Sklep Play od razu; brak nowej wersji albo błąd – otwiera stronę aplikacji w sklepie (od AAB 27)
+    if (typeof window.AndroidBridge?.checkStoreUpdate === 'function') window.AndroidBridge.checkStoreUpdate();
+    else location.href = 'https://play.google.com/store/apps/details?id=pl.floorsio.app';
+    return;
+  }
   const cur = appVersion();
   if (!cur) { if (manual) toast(t("Ta wersja nie obsługuje aktualizacji – zainstaluj nową ręcznie.")); return; }
   const last = +localStorage.getItem('monter-upd-check') || 0;

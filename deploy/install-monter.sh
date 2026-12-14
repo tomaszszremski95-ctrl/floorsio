@@ -36,6 +36,16 @@ systemctl restart monter-api
 for i in 1 2 3 4 5 6 7 8 9 10; do curl -fsS "http://127.0.0.1:$PORT/api/status" >/dev/null 2>&1 && break; sleep 1; done
 echo -n "API: "; curl -fsS "http://127.0.0.1:$PORT/api/status"; echo
 
+echo "== kopie zapasowe (codziennie, /var/backups/floorsio, 14 dni)"
+# grupa użytkownika, który wgrywa (sudo) – może pobrać kopię przez scp na swój komputer
+BGROUP=$(id -gn "${SUDO_USER:-root}" 2>/dev/null || echo root)
+install -m 755 "$SRC/floorsio-backup.sh" /usr/local/sbin/floorsio-backup
+sed "s#__GROUP__#$BGROUP#" "$SRC/floorsio-backup.service" > /etc/systemd/system/floorsio-backup.service
+install -m 644 "$SRC/floorsio-backup.timer" /etc/systemd/system/floorsio-backup.timer
+systemctl daemon-reload
+systemctl enable --now floorsio-backup.timer >/dev/null 2>&1
+[ -e /var/backups/floorsio/floorsio-najnowsza.tgz ] || systemctl start floorsio-backup.service || echo "UWAGA: pierwsza kopia się nie udała – journalctl -u floorsio-backup"
+
 echo "== nginx"
 # wspólne nagłówki ochronne (dołącza je patch-nginx.mjs); zmiana samego pliku też wymaga przeładowania nginx
 SNIP=/etc/nginx/snippets/floorsio-headers.conf

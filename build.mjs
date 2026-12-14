@@ -2,7 +2,25 @@
 // --web: dodatkowo wersja na serwer (PWA, offline) w katalogu dist-web/.
 import * as esbuild from 'esbuild';
 import { copyFileSync, mkdirSync, existsSync, cpSync, rmSync, readFileSync, writeFileSync, statSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { createHash, createPrivateKey, createPublicKey, createSign } from 'node:crypto';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+
+// Content-Security-Policy jako <meta> w samym pliku – działa w przeglądarce i w APK (tam pliki nie idą przez nginx).
+// Skrypty: tylko własne pliki i wbudowane skrypty z tego pliku (skróty SHA-256 liczone przy budowaniu) – wstrzyknięty
+// cudzy skrypt się nie wykona. Style 'unsafe-inline': aplikacja ustawia style w kodzie, a styl nie uruchamia kodu.
+// Aplikacja łączy się z serwerem kont (w APK to inny adres niż strona), zdjęcia i pliki to blob:/data:.
+const CSP_APP = [
+  "default-src 'self'", "script-src 'self' __HASHES__", "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:", "font-src 'self' data:", "media-src 'self' data: blob:",
+  "connect-src 'self' https://floorsio.pl https://monter.vault3r.pl", "worker-src 'self'", "manifest-src 'self'",
+  "frame-src 'self' blob: data:", "object-src 'none'", "base-uri 'self'", "form-action 'self'",
+].join('; ');
+const CSP_SITE = [
+  "default-src 'self'", "script-src 'self' __HASHES__", "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data:", "media-src 'self'", "connect-src 'self'", "worker-src 'self'", "manifest-src 'self'",
+  "frame-src 'none'", "object-src 'none'", "base-uri 'self'", "form-action 'self'",
+].join('; ');
 
 const dev = process.argv.includes('--dev');
 const web = process.argv.includes('--web');
@@ -19,6 +37,7 @@ await esbuild.build({
 });
 await esbuild.build({ entryPoints: ['src/styles.css'], bundle: true, minify: !dev, outfile: 'www/app.css' });
 copyFileSync('src/index.html', 'www/index.html');
+addCsp('www/index.html', CSP_APP);
 const assets = 'android/app/src/main/assets/www';
 if (existsSync('android/app/src/main')) {
   rmSync(assets, { recursive: true, force: true });
@@ -57,7 +76,14 @@ cpSync('media/film', `${out}/film`, { recursive: true }); // filmy z napisami (w
   await esbuild.build({ entryPoints: ['src/admin/admin.js'], bundle: true, minify: !dev, format: 'iife', target: ['chrome90', 'safari15'], outfile: `${adm}/admin.js`, legalComments: 'none' });
   await esbuild.build({ entryPoints: ['src/admin/admin.css'], bundle: true, minify: !dev, outfile: `${adm}/admin.css` });
   const av = createHash('sha256').update(readFileSync(`${adm}/admin.js`)).update(readFileSync(`${adm}/admin.css`)).digest('hex').slice(0, 10);
-  writeFileSync(`${adm}/index.html`, readFileSync('src/admin/index.html', 'utf8').replaceAll('__VERSION__', av));  // APK do pobrania + opis wersji dla automatycznych aktualizacji (GET /api/app-version)
+  writeFileSync(`${adm}/index.html`, readFileSync('src/admin/index.html', 'utf8').replaceAll('__VERSION__', av));
+  // CSP: aplikacja i strona (panel ma własny, ostrzejszy nagłówek z nginx)
+  addCsp(`${app}/index.html`, CSP_APP);
+  for (const dir of [out, `${out}/strona`, `${out}/uk`, `${out}/en`]) {
+    for (const f of ['index.html', 'poradnik.html', 'regulamin.html', 'prywatnosc.html', 'usun-konto.html']) if (existsSync(`${dir}/${f}`)) addCsp(`${dir}/${f}`, CSP_SITE);
+  }
+  signWeb(app, version);
+  // APK do pobrania + opis wersji dla automatycznych aktualizacji (GET /api/app-version)
   if (existsSync('MonterPodlog.apk')) {
     const g = readFileSync('android/app/build.gradle', 'utf8');
     const versionCode = +(g.match(/versionCode\s+(\d+)/) || [])[1];
@@ -74,6 +100,38 @@ cpSync('media/film', `${out}/film`, { recursive: true }); // filmy z napisami (w
     console.log(`OK: dist-web/apk/${file} (${(size / 1048576).toFixed(1)} MB, kod ${versionCode})`);
   }
   console.log(`OK: dist-web/ zbudowane (wersja ${version})`);
+}
+
+// Podpis plików aplikacji pobieranych przez APK ze strony (od 2.20): app/web-sig.json = skróty SHA-256
+// index.html, app.js, app.css podpisane ECDSA P-256. Klucz prywatny tylko na komputerze wydającego
+// (FLOORSIO_WEB_KEY albo %USERPROFILE%\floorsio-podpis\web-podpis.pem) – nigdy w repozytorium ani na serwerze.
+// APK sprawdza podpis kluczem publicznym (deploy/web-podpis.pub.pem, wpisany w MainActivity) – podmieniony
+// na serwerze kod nie uruchomi się w telefonach. Bez klucza: ostrzeżenie, a wgrywanie na serwer odmówi.
+function signWeb(dir, version) {
+  const keyFile = process.env.FLOORSIO_WEB_KEY || join(homedir(), 'floorsio-podpis', 'web-podpis.pem');
+  if (!existsSync(keyFile)) { console.warn(`UWAGA: brak klucza podpisu (${keyFile}) – ${dir}/web-sig.json nie powstał`); return; }
+  const key = createPrivateKey(readFileSync(keyFile));
+  const files = {};
+  for (const f of ['index.html', 'app.js', 'app.css']) files[f] = createHash('sha256').update(readFileSync(`${dir}/${f}`)).digest('hex');
+  const payload = JSON.stringify({ v: 1, version, created: new Date().toISOString(), files });
+  const sig = createSign('SHA256').update(payload, 'utf8').sign(key).toString('base64');
+  const pub = createPublicKey(key).export({ type: 'spki', format: 'pem' });
+  if (pub.trim() !== readFileSync('deploy/web-podpis.pub.pem', 'utf8').trim()) throw new Error('Klucz podpisu nie pasuje do deploy/web-podpis.pub.pem');
+  writeFileSync(`${dir}/web-sig.json`, JSON.stringify({ payload, sig }));
+  console.log(`OK: ${dir}/web-sig.json podpisany`);
+}
+
+function addCsp(file, policy) {
+  // przeglądarka zamienia CRLF na LF, zanim policzy skrót skryptu – plik musi mieć już same LF
+  let html = readFileSync(file, 'utf8').replace(/\r\n?/g, '\n').replace(/\s*<meta http-equiv="Content-Security-Policy"[^>]*>/i, '');
+  const hashes = [...html.matchAll(/<script(?![^>]*\bsrc=)([^>]*)>([\s\S]*?)<\/script>/gi)]
+    .filter((m) => !/\btype="(?!text\/javascript|module)[^"]*"/i.test(m[1]))
+    .map((m) => `'sha256-${createHash('sha256').update(m[2], 'utf8').digest('base64')}'`);
+  const meta = `<meta http-equiv="Content-Security-Policy" content="${policy.replace(' __HASHES__', hashes.length ? ` ${[...new Set(hashes)].join(' ')}` : '')}">`;
+  const before = html;
+  html = html.replace(/(<meta charset="[^"]*"\s*\/?>)/i, `$1\n${meta}`);
+  if (html === before) throw new Error(`${file}: brak <meta charset> – nie wiem, gdzie wstawić CSP`);
+  writeFileSync(file, html);
 }
 
 // Strona sprzedażowa po ukraińsku i angielsku pod /uk/ i /en/ – z gotowym tekstem w HTML, żeby wyszukiwarki

@@ -271,6 +271,7 @@ public class MainActivity extends Activity {
         boolean keep = !ver.isEmpty() && (name.equals("app.js") || name.equals("app.css"));
         String[] mime = new String[1];
         byte[] data = download(WEB + (page ? "" : name) + (query != null ? "?" + query : ""), page, mime);
+        if (data != null && !trusted(name, data)) data = null; // brak ważnego podpisu – jak bez sieci
         if (data != null) {
             if (page) save("index.html", data);
             else if (keep) prune(name + ".", save(name + "." + ver, data));
@@ -283,6 +284,69 @@ public class MainActivity extends Activity {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    // Podpis plików aplikacji z serwera (build.mjs → app/web-sig.json): kod uruchamiamy tylko wtedy, gdy jego skrót
+    // jest na liście podpisanej kluczem wydawcy. Klucz prywatny nie leży na serwerze, więc podmieniony tam kod się
+    // nie uruchomi – zostaje ostatnia sprawdzona kopia albo wersja wbudowana. Klucz publiczny = deploy/web-podpis.pub.pem.
+    private static final String WEB_SIG_KEY =
+            "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAENA4YvaeJJ+R5EVqSuE5Bfny/GMJK9IaZeLsvXZ7Ut5z2pHv3TvDpHCR+/i+jejVJXKGyvDtuaWnmpZvub+JsAw==";
+    private static final java.util.Set<String> SIGNED = new java.util.HashSet<>(java.util.Arrays.asList("index.html", "app.js", "app.css"));
+    private JSONObject webSig; // ostatnia sprawdzona lista skrótów
+
+    private synchronized boolean trusted(String name, byte[] data) {
+        if (!SIGNED.contains(name)) return true; // ikony i manifest – nie uruchamiają kodu
+        String have = sha256Hex(data);
+        // najpierw zapamiętana lista; gdy plik do niej nie pasuje (nowsze wydanie) – pobieramy listę jeszcze raz
+        for (int i = 0; i < 2; i++) {
+            if (webSig == null || i == 1) webSig = fetchSig();
+            if (webSig == null) return false;
+            JSONObject files = webSig.optJSONObject("files");
+            if (files != null && have.equals(files.optString(name, ""))) return true;
+        }
+        return false;
+    }
+
+    private JSONObject fetchSig() {
+        try {
+            byte[] d = download(WEB + "web-sig.json", false, new String[1]);
+            if (d == null) return null;
+            JSONObject o = new JSONObject(new String(d, StandardCharsets.UTF_8));
+            String payload = o.getString("payload");
+            java.security.PublicKey pk = java.security.KeyFactory.getInstance("EC")
+                    .generatePublic(new java.security.spec.X509EncodedKeySpec(Base64.decode(WEB_SIG_KEY, Base64.DEFAULT)));
+            java.security.Signature s = java.security.Signature.getInstance("SHA256withECDSA");
+            s.initVerify(pk);
+            s.update(payload.getBytes(StandardCharsets.UTF_8));
+            if (!s.verify(Base64.decode(o.getString("sig"), Base64.DEFAULT))) return null;
+            JSONObject p = new JSONObject(payload);
+            // bez cofania: starsza (choć podpisana) wersja niż ostatnio przyjęta jest odrzucana
+            String created = p.optString("created", "");
+            android.content.SharedPreferences prefs = getSharedPreferences("web-sig", MODE_PRIVATE);
+            if (created.isEmpty() || created.compareTo(prefs.getString("created", "")) < 0) return null;
+            prefs.edit().putString("created", created).apply();
+            return p;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String sha256Hex(byte[] data) {
+        try {
+            byte[] h = java.security.MessageDigest.getInstance("SHA-256").digest(data);
+            StringBuilder sb = new StringBuilder(h.length * 2);
+            for (byte b : h) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    /** Błąd z kodu Androida (np. Sklepu Play) do panelu administratora – przez zgłaszanie błędów strony (errors.js). */
+    void reportNative(String msg) {
+        runOnUiThread(() -> {
+            if (web != null) web.evaluateJavascript("window.__reportNative && window.__reportNative(" + JSONObject.quote(String.valueOf(msg)) + ")", null);
+        });
     }
 
     /** Zapisana strona, o ile są zapisane wszystkie pliki, do których się odwołuje. */
@@ -458,6 +522,11 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         if (rangeFinder != null) rangeFinder.disconnect();
         if (storeUpdates != null) storeUpdates.destroy();
+        if (web != null) {
+            web.stopLoading();
+            if (web.getParent() instanceof android.view.ViewGroup) ((android.view.ViewGroup) web.getParent()).removeView(web);
+            web.destroy(); // bez zerowania pola – spóźnione wywołania z innych wątków nie mogą skończyć się NullPointerException
+        }
         super.onDestroy();
     }
 
@@ -747,6 +816,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String store() {
             return BuildConfig.FLAVOR;
+        }
+
+        /** Wersja ze Sklepu Play: sprawdź aktualizację teraz (okno sklepu albo strona aplikacji w Sklepie Play). */
+        @JavascriptInterface
+        public void checkStoreUpdate() {
+            runOnUiThread(() -> { if (storeUpdates != null) storeUpdates.checkNow(); });
         }
 
         /** Krótka wibracja przy dotknięciu (respektuje ustawienia systemu). */

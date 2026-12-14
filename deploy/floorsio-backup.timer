@@ -1,0 +1,10 @@
+[Unit]
+Description=Codzienna kopia zapasowa danych Floorsio
+
+[Timer]
+OnCalendar=*-*-* 03:40
+RandomizedDelaySec=15m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

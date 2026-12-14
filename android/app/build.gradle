@@ -10,8 +10,8 @@ android {
         applicationId 'pl.monter.podlogi'
         minSdk 26
         targetSdk 36
-        versionCode 22
-        versionName '2.19'
+        versionCode 23
+        versionName '2.20'
     }
 
     // Dwie wersje: â€ždirectâ€ť â€“ plik APK ze strony (sama siÄ™ aktualizuje, podpis jak dotÄ…d),
@@ -42,9 +42,9 @@ android {
         play {
             dimension 'store'
             applicationId 'pl.floorsio.app'
-            // Sklep Play ma własną numerację (22–24 już zużyte w Konsoli Play, 25 = 2FA + okno aktualizacji, 26 = zapamiętane urządzenie 30 dni). Każdy nowy AAB = ten numer + 1.
+            // Sklep Play ma własną numerację (22–24 już zużyte w Konsoli Play, 25 = 2FA + okno aktualizacji, 26 = zapamiętane urządzenie 30 dni, 27 = CSP, „Sprawdź aktualizacje” otwiera Sklep Play, błędy sklepu do panelu). Każdy nowy AAB = ten numer + 1.
             // Nie podbijaj w tym celu versionCode w defaultConfig – z niego build.mjs pisze version.json dla APK ze strony.
-            versionCode 26
+            versionCode 27
             // bez keystore.properties powstaje niepodpisany AAB (sklep go nie przyjmie)
             if (ksFile.exists()) signingConfig signingConfigs.upload
         }

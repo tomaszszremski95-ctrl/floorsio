@@ -417,7 +417,9 @@ export function parseMessage(raw) {
   if (out.html) {
     let budget = 8 * 1048576;
     out.html = out.html.replace(/(["'(])cid:([^"')\s]+)/gi, (m, q, id) => {
-      const a = out.atts.find((x) => x.cid && x.cid.toLowerCase() === decodeURIComponent(id).toLowerCase());
+      let dec = id;
+      try { dec = decodeURIComponent(id); } catch { /* błędne %-kodowanie w cid: – porównujemy surowy tekst */ }
+      const a = out.atts.find((x) => x.cid && x.cid.toLowerCase() === dec.toLowerCase());
       if (!a || !/^image\/(png|jpe?g|gif|webp)$/.test(a.type) || a.size > budget) return m;
       budget -= a.size; a.embedded = true;
       return `${q}data:${a.type};base64,${a.data.toString('base64')}`;
