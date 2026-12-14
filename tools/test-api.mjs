@@ -1,7 +1,7 @@
 // Test serwera kont: node tools/test-api.mjs
 // Sprawdza też prywatność: serwer dostaje tylko szyfr i klucz logowania (nigdy hasło ani dane klientów).
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync, readdirSync, existsSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { scrypt as scryptCb, randomBytes, createHmac } from 'node:crypto';
@@ -211,9 +211,22 @@ try {
   r = await call(`/admin/users/${kId}`, { method: 'PATCH', token: admin, body: { email: 'kasia@example.com' } }); ok(r.j.user.email === 'kasia@example.com' && !r.j.user.emailVerified, 'admin ustawia e-mail');
   r = await call(`/admin/users/${kId}`, { method: 'PATCH', token: admin, body: { emailVerified: true } }); ok(r.j.user.emailVerified === true, 'admin potwierdza e-mail ręcznie');
   r = await call(`/admin/users/${kId}/verify`, { method: 'POST', token: admin }); ok(r.status === 400, 'ponowny link dla potwierdzonego adresu odrzucony');
-  // poczta wychodzi tylko z naszego serwera: nie ma już ustawienia skrzynki do wysyłki (przekaźnika)
-  r = await call('/admin/mail/relay', { method: 'PUT', token: admin, body: { host: 'ssl0.ovh.net', port: 465, user: 'noreply@floorsio.pl', pass: 'TajneSkrzynka9' } }); ok(r.status === 404, 'brak ustawienia wysyłki przez zewnętrzną skrzynkę');
-  r = await call('/admin/mail', { token: admin }); ok(r.j.from === 'noreply@floorsio.pl' && !('relay' in r.j) && !existsSync(join(dir, 'smtp.json')), 'poczta: nadawca noreply, wysyłka bezpośrednio z serwera');
+  // pośrednik wysyłki (Brevo): tylko admin, walidacja, klucz nigdy nie wraca do panelu, plik 600
+  r = await call('/admin/mail', { token: admin }); ok(r.j.from === 'noreply@floorsio.pl' && r.j.relay === null && !existsSync(join(dir, 'smtp.json')), 'poczta: nadawca noreply, bez pośrednika na start');
+  r = await call('/admin/mail/relay', { method: 'PUT', token: kasia, body: { host: 'smtp-relay.brevo.com', port: 587, user: 'x@smtp-brevo.com', pass: 'k', on: true } }); ok(r.status === 401 || r.status === 403, 'pośrednik tylko dla admina');
+  r = await call('/admin/mail/relay', { method: 'PUT', token: admin, body: { host: 'zły host!', port: 587, user: 'x', pass: 'k' } }); ok(r.status === 400, 'pośrednik: zły adres serwera odrzucony');
+  r = await call('/admin/mail/relay', { method: 'PUT', token: admin, body: { host: 'smtp-relay.brevo.com', port: 25, user: 'x', pass: 'k' } }); ok(r.status === 400, 'pośrednik: port 25 odrzucony');
+  r = await call('/admin/mail/relay', { method: 'PUT', token: admin, body: { host: 'smtp-relay.brevo.com', port: 587, user: '9a1b@smtp-brevo.com', on: true } }); ok(r.status === 400, 'pośrednik: bez klucza nie da się włączyć');
+  r = await call('/admin/mail/relay', { method: 'PUT', token: admin, body: { host: 'smtp-relay.brevo.com', port: 587, user: '9a1b@smtp-brevo.com', pass: 'xsmtpsib-TajnyKlucz123', on: false } });
+  ok(r.status === 200 && r.j.hasPass === true && !JSON.stringify(r.j).includes('TajnyKlucz'), 'pośrednik zapisany, klucz nie wraca w odpowiedzi');
+  r = await call('/admin/mail/relay', { method: 'PUT', token: admin, body: { on: true } }); ok(r.status === 200 && r.j.on === true && r.j.user === '9a1b@smtp-brevo.com', 'pośrednik włączony bez ponownego wpisywania klucza');
+  r = await call('/admin/mail', { token: admin });
+  ok(r.j.relay.on && r.j.relay.hasPass && !JSON.stringify(r.j).includes('TajnyKlucz') && r.j.dns[1].value === 'v=spf1 include:spf.brevo.com ip4:62.83.135.51 -all', 'panel: pośrednik bez klucza, SPF z Brevo');
+  if (process.platform !== 'win32') ok((statSync(join(dir, 'relay.json')).mode & 0o777) === 0o600, 'relay.json tylko dla właściciela (600)');
+  ok(JSON.parse(readFileSync(join(dir, 'relay.json'), 'utf8')).pass === 'xsmtpsib-TajnyKlucz123', 'klucz zapisany na serwerze');
+  r = await call('/admin/events?type=admin', { token: admin }); ok(r.j.events.some((e) => e.type === 'mail_relay' && !JSON.stringify(e).includes('TajnyKlucz')), 'dziennik: zmiana pośrednika bez klucza');
+  r = await call('/admin/mail/relay', { method: 'DELETE', token: admin }); ok(r.status === 200 && !existsSync(join(dir, 'relay.json')), 'pośrednik usunięty');
+  r = await call('/admin/mail', { token: admin }); ok(r.j.relay === null && r.j.dns[1].value === 'v=spf1 ip4:62.83.135.51 -all', 'po usunięciu: wysyłka wprost, SPF jak dawniej');
   r = await call('/admin/events?type=admin', { token: admin }); ok(r.j.events.some((e) => e.type === 'sessions_kill' && e.login === 'kasia' && e.by === 'szef'), 'dziennik: zmiany administratora (kto i komu)');
   // automatyczne zgłoszenia błędów z aplikacji
   const errBody = (o) => ({ msg: 'TypeError: x is undefined (kontakt jan@example.com)', stack: 'TypeError: x\n    at draw (https://appassets.androidplatform.net/app.js?v=abc:1:2345)', where: 'apk', ver: '2.19', apk: 22, lang: 'uk', view: '#/projekt', ...o });

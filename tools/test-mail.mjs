@@ -218,6 +218,16 @@ try {
   ok(r.status === 502 && !(await call('/admin/users', { token: T })).j.users.some((u) => u.login === 'zly.adres'), 'e-mail nie doszedł – konto nie powstaje (login wolny)');
   r = await call('/register', { method: 'POST', body: await regBody('zaproszony', { invite: 'zly' }) });
   ok(r.status === 403, 'zaproszenie dalej sprawdzane osobno');
+  // pośrednik wysyłki (Brevo): logowanie AUTH, a gdy pośrednik odmówi – wysyłka wprost
+  r = await call('/admin/mail/relay', { method: 'PUT', token: T, body: { host: '127.0.0.1', port: SMTP_PORT, user: 'relay@smtp-brevo.com', pass: PASS, on: true } });
+  ok(r.status === 200 && r.j.on, `pośrednik ustawiony (${r.j?.error || 'ok'})`);
+  r = await call('/admin/mail/test', { method: 'POST', token: T, body: { to: 'test@gmail.com' } });
+  ok(r.status === 200 && /pośrednik/.test(r.j.via) && smtpGot.at(-1).auth === 'relay@smtp-brevo.com' && smtpGot.at(-1).rcpt.join() === 'test@gmail.com', `test poczty przez pośrednika z logowaniem (${r.j?.via || r.j?.error})`);
+  r = await call('/admin/mail/relay', { method: 'PUT', token: T, body: { pass: 'zly-klucz' } });
+  const nAuth = smtpGot.length;
+  r = await call('/admin/mail/test', { method: 'POST', token: T, body: { to: 'test@gmail.com' } });
+  ok(r.status === 200 && !/pośrednik/.test(r.j.via) && smtpGot.length === nAuth + 1 && !smtpGot.at(-1).auth, 'zły klucz pośrednika: wiadomość i tak wychodzi wprost');
+  r = await call('/admin/mail/relay', { method: 'DELETE', token: T });
   r = await call('/admin/settings', { method: 'PUT', token: T, body: { requireEmail: false } });
   r = await call('/register', { method: 'POST', body: await regBody('bez.potw', {}) });
   ok(r.status === 200 && r.j.user.pending === false, 'wyłączone potwierdzanie: konto bez e-maila działa jak dawniej');

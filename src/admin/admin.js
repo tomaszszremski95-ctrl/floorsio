@@ -704,20 +704,41 @@ async function poczta() {
     catch (ex) { testRes.replaceChildren(h('div', { class: 'callout bad', style: 'margin-top:12px' }, h('b', {}, 'Nie wysłano.'), h('div', { class: 'small mono' }, ex.message))); }
     finally { b.disabled = false; b.textContent = 'Wyślij test'; }
   };
+  // pośrednik wysyłki (Brevo) – Gmail nie przyjmuje poczty wysyłanej wprost z adresu serwera VPS
+  const r = m.relay || {};
+  const rHost = input({ value: r.host || 'smtp-relay.brevo.com', autocapitalize: 'none', spellcheck: 'false' });
+  const rPort = h('select', { class: 'input' }, [587, 465, 2525].map((p) => h('option', { value: String(p), selected: (r.port || 587) === p }, String(p))));
+  const rUser = input({ value: r.user || '', autocapitalize: 'none', spellcheck: 'false', placeholder: 'np. 9a1b2c001@smtp-brevo.com', autocomplete: 'off' });
+  const rPass = input({ type: 'password', autocomplete: 'new-password', placeholder: r.hasPass ? 'zapisany – zostaw puste, żeby nie zmieniać' : 'klucz SMTP z Brevo' });
+  const relayOn = !!(r.on && r.hasPass);
+  const saveRelay = async (on) => {
+    try {
+      await api('/admin/mail/relay', { method: 'PUT', body: { host: rHost.value, port: +rPort.value, user: rUser.value, pass: rPass.value || undefined, on } });
+      toast(on ? 'Pośrednik włączony – wyślij test na Gmaila' : 'Zapisano (pośrednik wyłączony)'); reload();
+    } catch (e) { toast(e.message, true); }
+  };
   return [
     head('Wysyłka e-maili', `Linki potwierdzające konto wysyłamy z adresu ${m.from}. Skrzynkę do czytania i odpowiadania znajdziesz w zakładce Skrzynka.`),
     h('div', { class: 'alerts' },
       h('div', { class: `alert ${m.enabled ? 'ok' : 'warn'}` }, h('span', { class: 'ico' }, m.enabled ? '✓' : '!'), h('div', {}, h('b', {}, m.enabled ? 'Wysyłanie e-maili włączone' : 'Wysyłanie e-maili wyłączone'), h('small', {}, 'Włączasz je w Ustawieniach.')), h('a', { class: 'btn small quiet', href: '#/ustawienia' }, 'Ustawienia')),
-      h('div', { class: 'alert ok' }, h('span', { class: 'ico' }, '✓'), h('div', {}, h('b', {}, `Wysyłka wyłącznie z naszego serwera (${m.domain})`),
-        h('small', {}, 'Bez zewnętrznych skrzynek do wysyłki. Podpis DKIM i SPF są ustawione dla adresu IP serwera.')))),
+      relayOn
+        ? h('div', { class: 'alert ok' }, h('span', { class: 'ico' }, '✓'), h('div', {}, h('b', {}, `Wysyłka przez pośrednika ${r.host}`),
+          h('small', {}, 'Gdy pośrednik zawiedzie (np. dzienny limit), serwer spróbuje wysłać wprost.')))
+        : h('div', { class: 'alert warn' }, h('span', { class: 'ico' }, '!'), h('div', {}, h('b', {}, `Wysyłka wprost z serwera (${m.domain})`),
+          h('small', {}, 'Gmail odrzuca taką pocztę (550-5.7.1). Ustaw pośrednika poniżej.')))),
     h('div', { class: 'grid2' },
-      h('div', { class: 'card' }, h('h2', {}, 'Gmail i lista Spamhaus PBL'),
-        h('p', { class: 'muted small' }, 'Gmail odrzuca pocztę z adresów IP wpisanych na listę Spamhaus PBL (kod 550-5.7.1 „not authorized”). Inne skrzynki (Onet, WP, Interia, firmowe) zwykle przyjmują. Adres serwera trzeba raz zgłosić do usunięcia z listy:'),
+      h('div', { class: 'card' }, h('h2', {}, 'Pośrednik wysyłki (Brevo)'),
+        h('p', { class: 'muted small' }, 'Gmail nie przyjmuje poczty wysyłanej wprost z adresu serwera VPS, mimo poprawnego rDNS i czystych list Spamhaus. Brevo (firma z UE) dostarcza ją za nas – za darmo do 300 e-maili dziennie.'),
         h('ol', { class: 'steps small' },
-          h('li', {}, 'Wejdź na ', h('a', { href: 'https://check.spamhaus.org/', target: '_blank', rel: 'noopener' }, 'check.spamhaus.org'), ' i sprawdź adres IP serwera.'),
-          h('li', {}, 'Przy wpisie PBL wybierz usunięcie (removal) – to serwer z własną nazwą (rDNS floorsio.pl), który sam wysyła pocztę.'),
-          h('li', {}, 'Potwierdź link z e-maila od Spamhaus. Zmiana działa zwykle w ciągu godziny.')),
-        h('p', { class: 'hint' }, 'Potem wyślij test na adres w Gmailu.')),
+          h('li', {}, 'Załóż konto na ', h('a', { href: 'https://www.brevo.com/', target: '_blank', rel: 'noopener' }, 'brevo.com'), '.'),
+          h('li', {}, `Senders, Domains & Dedicated IPs → Domains → dodaj ${m.domain} i wpisz w DNS (OVH) rekordy, które pokaże Brevo. Kliknij „Authenticate”.`),
+          h('li', {}, 'SMTP & API → SMTP → „Generate a new SMTP key”. Login i klucz wpisz tutaj.'),
+          h('li', {}, 'Zapisz z włączonym pośrednikiem, potem wyślij test na adres w Gmailu.')),
+        h('form', { class: 'form', onsubmit: (e) => { e.preventDefault(); saveRelay(true); } },
+          field('Serwer SMTP', rHost), field('Port', rPort), field('Login SMTP', rUser), field('Klucz SMTP', rPass),
+          h('div', { class: 'row end' },
+            relayOn ? h('button', { class: 'btn', type: 'button', onclick: () => saveRelay(false) }, 'Wyłącz pośrednika') : null,
+            h('button', { class: 'btn primary', type: 'submit' }, relayOn ? 'Zapisz zmiany' : 'Zapisz i włącz')))),
       h('div', { class: 'card' }, h('h2', {}, 'Wyślij test'),
         h('p', { class: 'muted small' }, 'Puste pole = Twój adres z konta. Dla oceny SPF/DKIM wpisz adres z mail-tester.com.'),
         h('form', { class: 'form', onsubmit: test }, field('Do', to), h('div', { class: 'row end' }, h('button', { class: 'btn primary', type: 'submit' }, 'Wyślij test'))), testRes)),
@@ -735,7 +756,7 @@ async function poczta() {
 // ===================== USTAWIENIA =====================
 async function ustawienia() {
   const s = await api('/admin/settings');
-  // ostatnia wysyłka do Gmaila odrzucona (lista Spamhaus PBL) – potwierdzanie e-mailem zablokowałoby rejestrację osobom z Gmailem
+  // ostatnia wysyłka do Gmaila odrzucona (adres VPS bez pośrednika) – potwierdzanie e-mailem zablokowałoby rejestrację osobom z Gmailem
   const gmail = (await api('/admin/mail').catch(() => null))?.log?.find((x) => x.dom === 'gmail.com');
   const gmailFail = !!gmail && !gmail.ok;
   const put = async (body, msg) => { try { await api('/admin/settings', { method: 'PUT', body }); toast(msg); } catch (e) { toast(e.message, true); reload(); } };
@@ -753,7 +774,7 @@ async function ustawienia() {
           field('Najwięcej nowych kont na dobę', regMax),
           h('div', { class: 'muted small' }, 'Ochrona przed botami zakładającymi konta z wielu adresów. Po przekroczeniu kolejne osoby zobaczą prośbę, by spróbować jutro. Nie dotyczy kont z zaproszenia ani dodanych przez Ciebie. 0 = bez limitu.'),
           h('div', { class: 'row end' }, h('button', { class: 'btn', type: 'submit' }, 'Zapisz limit'))),
-        gmailFail ? h('div', { class: 'alert warn' }, h('span', { class: 'ico' }, '!'), h('div', {}, h('b', {}, 'Gmail odrzuca teraz nasze e-maile'), h('small', {}, 'Przy włączonym potwierdzaniu osoby z adresem Gmail nie dostaną linku i nie założą konta. Najpierw usuń adres serwera z listy Spamhaus PBL (zakładka Wysyłka e-maili).'))) : null),
+        gmailFail ? h('div', { class: 'alert warn' }, h('span', { class: 'ico' }, '!'), h('div', {}, h('b', {}, 'Gmail odrzuca teraz nasze e-maile'), h('small', {}, 'Przy włączonym potwierdzaniu osoby z adresem Gmail nie dostaną linku i nie założą konta. Najpierw ustaw pośrednika wysyłki (Brevo) w zakładce Wysyłka e-maili i wyślij test na Gmaila.'))) : null),
       h('div', { class: 'card' }, h('h2', {}, 'Wsparcie projektu'),
         h('p', { class: 'muted small' }, 'Link pokazuje się na stronie głównej („♥ Wspomóż”) i w aplikacji. Puste pole – przycisk znika. W wersji ze Sklepu Play przycisku nie ma (zasady Google).'),
         h('form', { class: 'form', onsubmit: (e) => { e.preventDefault(); put({ donateUrl: donate.value.trim() }, donate.value.trim() ? 'Link zapisany' : 'Link usunięty'); } },

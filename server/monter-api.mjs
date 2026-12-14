@@ -267,17 +267,29 @@ function mailDns() {
   const ip = process.env.MONTER_MAIL_IP || '62.83.135.51';
   return [
     { name: MAIL_DOMAIN, type: 'MX', value: `10 ${MAIL_DOMAIN}.`, note: 'jedyny rekord MX – usuń rekordy mx1/mx2/mx3.mail.ovh.net' },
-    { name: MAIL_DOMAIN, type: 'TXT', value: `v=spf1 ${SPF_EXTRA ? `${SPF_EXTRA} ` : ''}ip4:${ip} -all`, note: 'zamiast obecnego rekordu v=spf1 (może być tylko jeden)' },
+    { name: MAIL_DOMAIN, type: 'TXT', value: `v=spf1 ${relayIsBrevo() ? 'include:spf.brevo.com ' : ''}${SPF_EXTRA ? `${SPF_EXTRA} ` : ''}ip4:${ip} -all`, note: 'zamiast obecnego rekordu v=spf1 (może być tylko jeden)' },
     { name: `${DKIM_SELECTOR}._domainkey.${MAIL_DOMAIN}`, type: 'TXT', value: `v=DKIM1; k=rsa; p=${dkimKey().pub}` },
     { name: `_dmarc.${MAIL_DOMAIN}`, type: 'TXT', value: 'v=DMARC1; p=none; adkim=s; aspf=s' },
   ];
 }
 const b64w = (s) => Buffer.from(s, 'utf8').toString('base64').replace(/.{1,76}/g, '$&\r\n');
 const encWord = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${Buffer.from(s, 'utf8').toString('base64')}?=`);
-// Cała poczta wychodzi wyłącznie z naszego serwera (SPF ip4 + DKIM floorsio.pl), bez zewnętrznych skrzynek do wysyłki.
-// Dawny plik ustawień przekaźnika (z hasłem) nie jest już używany – usuwamy go.
+// Dawny plik ustawień przekaźnika (z hasłem, stary format) nie jest już używany – usuwamy go.
 try { rmSync(fpath('smtp.json'), { force: true }); } catch { /* brak */ }
 const mailFrom = () => MAIL_FROM;
+// Pośrednik SMTP (np. Brevo): Gmail odrzuca pocztę wysyłaną wprost z adresu VPS (550-5.7.1 mimo rDNS i czystego Spamhaus),
+// więc wiadomości oddajemy pośrednikowi z dobrą reputacją. Login + klucz SMTP tylko w relay.json (chmod 600), panel nie dostaje klucza.
+// Gdy pośrednik zawiedzie (np. limit dzienny), próbujemy jeszcze wprost – inne skrzynki zwykle przyjmują.
+const RELAY_FILE = 'relay.json';
+const RELAY_PORTS = [465, 587, 2525];
+let relay = readJSON(RELAY_FILE, null); // { host, port, user, pass, on }
+const relayOn = () => !!(relay && relay.on && relay.host && relay.user && relay.pass);
+const relayPub = () => (relay ? { host: relay.host, port: relay.port, user: relay.user, hasPass: !!relay.pass, on: !!relay.on } : null);
+const saveRelay = () => {
+  if (relay) { writeJSON(RELAY_FILE, relay, 0o600); try { chmodSync(fpath(RELAY_FILE), 0o600); } catch { /* Windows */ } }
+  else rmSync(fpath(RELAY_FILE), { force: true });
+};
+const relayIsBrevo = () => !!relay && /(^|\.)(brevo|sendinblue)\.com$/i.test(relay.host);
 // tylko do testów: zamiast serwerów MX odbiorców – lokalny serwer SMTP (host:port, od razu TLS); w produkcji nieustawione
 const MX_TEST = process.env.MONTER_MX_TEST || '';
 /** Ostatnie wysyłki (do panelu): tylko domena odbiorcy, wynik i odpowiedź serwera pocztowego. */
@@ -306,12 +318,25 @@ function dkimWrap(headers, body) {
   return [`DKIM-Signature: ${dkimVal}${sig}`, ...headers.map(([k, v]) => `${k}: ${v}`)].join('\r\n') + '\r\n\r\n' + body;
 }
 /** Wysyłka bezpośrednio z naszego serwera do serwera pocztowego odbiorcy (MX). to: adres albo adresy z jednej domeny. */
-async function smtpSend(to, msg, from = MAIL_FROM) {
+async function smtpSend(to, msg, from = MAIL_FROM, { direct = false } = {}) {
+  let lastErr = null, relayErr = '';
+  if (relayOn() && !direct) {
+    const r = relay;
+    try {
+      const resp = await smtpSession({ host: r.host, port: r.port, implicitTls: r.port === 465 || !!MX_TEST, strict: !MX_TEST, auth: { user: r.user, pass: r.pass }, to, msg, from });
+      return { host: `${r.host} (pośrednik)`, resp };
+    } catch (e) { relayErr = `pośrednik: ${String(e.message).slice(0, 200)}; `; console.error(`mail: pośrednik ${r.host}: ${String(e.message).slice(0, 300)} – próbuję wprost`); }
+  }
+  try { return await smtpDirect(to, msg, from); } catch (e) { lastErr = e; }
+  throw new Error(`${relayErr}${lastErr.message}`);
+}
+/** Wprost do serwera pocztowego odbiorcy (MX), bez pośrednika. */
+async function smtpDirect(to, msg, from) {
+  let lastErr = null;
   if (MX_TEST) { const [host, port] = MX_TEST.split(':'); return { host, resp: await smtpSession({ host, port: +port, implicitTls: true, to, msg, from }) }; }
   const domain = [].concat(to)[0].split('@')[1];
   let mx = [];
   try { mx = (await dnsPromises.resolveMx(domain)).sort((a, b) => a.priority - b.priority).map((m) => m.exchange); } catch { mx = [domain]; }
-  let lastErr = null;
   for (const host of mx.slice(0, 3)) {
     try { const resp = await smtpSession({ host, to, msg, from }); return { host, resp }; } catch (e) { lastErr = e; console.error(`mail: ${host}: ${String(e.message).slice(0, 300)}`); }
   }
@@ -1037,7 +1062,31 @@ async function api(req, res, path) {
       return { ...db.settings, regDayMax: regDayMax() };
     }
     // poczta: rekordy DNS, ostatnie wysyłki, wiadomość testowa (wysyłka zawsze z naszego serwera)
-    if (path === '/admin/mail' && method === 'GET') return { from: mailFrom(), domain: MAIL_DOMAIN, enabled: mailOn(), dns: mailDns(), log: mailLog.slice().reverse() };
+    if (path === '/admin/mail' && method === 'GET') return { from: mailFrom(), domain: MAIL_DOMAIN, enabled: mailOn(), dns: mailDns(), log: mailLog.slice().reverse(), relay: relayPub() };
+    // pośrednik SMTP (Brevo): klucz tylko zapisujemy, nigdy nie odsyłamy; puste pole klucza = zostaje poprzedni
+    if (path === '/admin/mail/relay' && method === 'PUT') {
+      const b = await readBody(req);
+      const host = String(b.host ?? relay?.host ?? '').trim().toLowerCase();
+      const port = Number(b.port ?? relay?.port ?? 587);
+      const user = String(b.user ?? relay?.user ?? '').trim();
+      const pass = typeof b.pass === 'string' && b.pass.trim() ? b.pass.trim() : relay?.pass || '';
+      const on = typeof b.on === 'boolean' ? b.on : !!relay?.on;
+      if (!HOST_RE.test(host) || host.length > 120) fail(400, 'Podaj adres serwera SMTP, np. smtp-relay.brevo.com');
+      if (!RELAY_PORTS.includes(port) && !(MX_TEST && Number.isInteger(port))) fail(400, `Port: ${RELAY_PORTS.join(', ')}.`); // w testach dowolny port udawanego serwera
+      if (!user || user.length > 200 || /[\s\0]/.test(user)) fail(400, 'Podaj login SMTP z panelu pośrednika.');
+      if (pass.length > 300 || /[\r\n\0]/.test(pass)) fail(400, 'Niepoprawny klucz SMTP.');
+      if (on && !pass) fail(400, 'Wpisz klucz SMTP, zanim włączysz pośrednika.');
+      const was = relayOn();
+      relay = { host, port, user, pass, on };
+      saveRelay();
+      logEvent('mail_relay', { by: me, ip, info: `${host}:${port} ${relayOn() ? 'włączony' : 'wyłączony'}${was !== relayOn() ? '' : ' (zmiana danych)'}` });
+      return relayPub();
+    }
+    if (path === '/admin/mail/relay' && method === 'DELETE') {
+      relay = null; saveRelay();
+      logEvent('mail_relay', { by: me, ip, info: 'pośrednik usunięty – wysyłka wprost z serwera' });
+      return { ok: true };
+    }
     if (path === '/admin/mail/test' && method === 'POST') {
       if (limited(`mailtest:${me.id}`, 20, 3600e3)) fail(429, 'Za dużo testów – spróbuj za godzinę.');
       const b = await readBody(req);
