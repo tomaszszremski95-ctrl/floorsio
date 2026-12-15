@@ -349,6 +349,8 @@ footer { padding-bottom: 70px; }
         <li><b data-t="m4h">Zdjęcia i notatki</b><span data-t="m4p">Zdjęcia przed i po przy zleceniu, notatki także dyktowane głosem.</span></li>
         <li><b data-t="m5h">Telefon i komputer</b><span data-t="m5p">Te same zlecenia w telefonie i w przeglądarce na komputerze – na jednym koncie.</span></li>
         <li><b data-t="m6h">Trzy języki</b><span data-t="m6p">Polski, ukraiński i angielski. Wycena dla klienta może być w innym języku niż aplikacja.</span></li>
+        <li><b data-t="m7h">Wizytówka w internecie</b><span data-t="m7p">Darmowa strona Twojej firmy pod adresem floorsio.pl/m/…: telefon, e-mail, logo i do 5 zdjęć realizacji. Link wkleisz w ogłoszeniu albo wyślesz klientowi.</span></li>
+        <li><b data-t="m8h">Start bez konta</b><span data-t="m8p">Na Androidzie zaczniesz bez rejestracji. Po 7 dniach załóż darmowe konto – wszystkie zlecenia przejdą na nie.</span></li>
       </ul>
     </div>
   </section>
@@ -358,7 +360,7 @@ footer { padding-bottom: 70px; }
       <h2 data-t="priceH">Za darmo, ze wszystkim</h2>
       <p class="sub" data-t="priceSub">Bez abonamentu, bez okresu próbnego i bez reklam.</p>
       <div class="price">
-        <div class="plan"><div class="amount">0 zł</div><p data-t="freeP">Wszystkie funkcje od pierwszego dnia. Bez karty – wystarczy założyć konto.</p></div>
+        <div class="plan"><div class="amount">0 zł</div><p data-t="freeP">Wszystkie funkcje od pierwszego dnia. Bez karty. Na Androidzie przez pierwsze 7 dni nawet bez konta.</p></div>
         <ul class="included">
           <li data-t="inc1">Bez limitu zleceń i pomieszczeń</li>
           <li data-t="inc2">Telefon i komputer na jednym koncie</li>
@@ -383,6 +385,7 @@ footer { padding-bottom: 70px; }
         <details><summary data-t="q3">Czy ktoś zobaczy dane moich klientów?</summary><p data-t="a3">Nie. Dane są szyfrowane w telefonie Twoim hasłem i serwer przechowuje tylko szyfr. Zdjęcia w ogóle nie opuszczają telefonu.</p></details>
         <details><summary data-t="q4">Co, jeśli zapomnę hasła?</summary><p data-t="a4">Przy zakładaniu konta dostajesz klucz odzyskiwania – zapisz go na kartce albo w menedżerze haseł. Z nim ustawisz nowe hasło i odczytasz wszystkie dane. Nie wysyłamy go e-mailem i nie mamy jego kopii, bo to on, tak jak hasło, otwiera szyfr.</p></details>
         <details><summary data-t="q5">Czy Floorsio będzie płatne?</summary><p data-t="a5">Floorsio jest darmowe i utrzymuje się z dobrowolnych wpłat. Gdyby kiedyś coś miało się zmienić, uprzedzimy w aplikacji z dużym wyprzedzeniem. Twoje zlecenia zawsze zostają Twoje: w telefonie i w kopii na Dysku Google.</p></details>
+        <details><summary data-t="q8">Czy muszę od razu zakładać konto?</summary><p data-t="a8">Na Androidzie nie. Przez 7 dni pracujesz bez konta, a zlecenia zapisują się tylko w telefonie. Potem aplikacja poprosi o darmowe konto i wszystko, co już zrobiłeś, przejdzie na nie. W przeglądarce konto jest potrzebne od początku.</p></details>
         <details><summary data-t="q7">Czy wersja w przeglądarce też szyfruje dane?</summary><p data-t="a7">Tak, tak samo jak aplikacja na Androida. Dane szyfruje przeglądarka Twoim hasłem, zanim cokolwiek wyśle, a serwer przechowuje tylko szyfr. Na cudzym komputerze po pracy wyloguj się – wtedy klucz znika też z tej przeglądarki.</p></details>
         <details><summary data-t="q6">Jak usunąć konto?</summary><p data-t-html="a6">W aplikacji: Ustawienia, karta Konto, „Usuń konto”. Konto i zaszyfrowane dane znikają z serwera od razu. Szczegóły: <a href="/usun-konto.html">usuwanie konta</a>.</p></details>
       </div>
@@ -488,8 +491,10 @@ var T = {
     m4h: 'Фото й нотатки', m4p: 'Фото до і після при замовленні, нотатки також голосом.',
     m5h: 'Телефон і комп’ютер', m5p: 'Ті самі замовлення в телефоні й у браузері на комп’ютері – в одному обліковому записі.',
     m6h: 'Три мови', m6p: 'Польська, українська й англійська. Кошторис для клієнта може бути іншою мовою, ніж програма.',
+    m7h: 'Візитка в інтернеті', m7p: 'Безкоштовна сторінка вашої фірми за адресою floorsio.pl/m/…: телефон, e-mail, логотип і до 5 фото робіт. Посилання вставите в оголошення або надішлете клієнтові.',
+    m8h: 'Старт без облікового запису', m8p: 'На Android почнете без реєстрації. Через 7 днів створіть безкоштовний обліковий запис – усі замовлення перейдуть на нього.',
     priceH: 'Безкоштовно й з усім', priceSub: 'Без абонемента, без пробного періоду й без реклами.',
-    freeP: 'Усі функції з першого дня. Без картки – достатньо створити обліковий запис.',
+    freeP: 'Усі функції з першого дня. Без картки. На Android перші 7 днів навіть без облікового запису.',
     supH: 'Підтримати проєкт', supP: 'Floorsio – незалежний проєкт, без інвесторів і реклами. Якщо програма заощаджує вам час, можете добровільно підтримати – на сервер і нові функції.', supBtn: 'Пригостити кавою', supTop: 'Підтримати', supHero: 'Заощаджує вам час? Підтримайте проєкт',
     inc1: 'Без обмежень замовлень і приміщень', inc2: 'Телефон і комп’ютер в одному обліковому записі', inc3: 'Шифрування й копія на Google Диск', inc4: 'Нові версії безкоштовно',
     faqH: 'Питання',
@@ -498,6 +503,7 @@ var T = {
     q3: 'Чи хтось побачить дані моїх клієнтів?', a3: 'Ні. Дані шифруються в телефоні вашим паролем, а сервер зберігає лише шифр. Фото взагалі не залишають телефон.',
     q4: 'А якщо я забуду пароль?', a4: 'Під час створення облікового запису ви отримуєте ключ відновлення – запишіть його на папері або в менеджері паролів. З ним ви встановите новий пароль і прочитаєте всі дані. Ми не надсилаємо його електронною поштою й не маємо його копії, бо він, як і пароль, відкриває шифр.',
     q5: 'Чи стане Floorsio платною?', a5: 'Floorsio безкоштовна й існує завдяки добровільним внескам. Якщо колись щось зміниться, ми завчасно попередимо в програмі. Ваші замовлення завжди залишаються вашими: у телефоні й у копії на Google Диску.',
+    q8: 'Чи треба одразу створювати обліковий запис?', a8: 'На Android – ні. 7 днів ви працюєте без облікового запису, а замовлення зберігаються лише в телефоні. Потім програма попросить створити безкоштовний обліковий запис, і все, що ви вже зробили, перейде на нього. У браузері обліковий запис потрібен від початку.',
     q7: 'Чи версія в браузері теж шифрує дані?', a7: 'Так, так само, як програма для Android. Дані шифрує браузер вашим паролем, перш ніж щось надіслати, а сервер зберігає лише шифр. На чужому комп’ютері після роботи вийдіть з облікового запису – тоді ключ зникне й із цього браузера.',
     q6: 'Як видалити обліковий запис?', a6: 'У програмі: Налаштування, картка «Обліковий запис», «Видалити обліковий запис». Обліковий запис і зашифровані дані одразу зникають із сервера. Докладніше: <a href="/usun-konto.html">видалення облікового запису</a> (польською).',
     finalH: 'Наступний замір зробіть уже у Floorsio',
@@ -539,8 +545,10 @@ var T = {
     m4h: 'Photos and notes', m4p: 'Before and after photos with the job, notes also by voice.',
     m5h: 'Phone and computer', m5p: 'The same jobs on your phone and in the browser on your computer – one account.',
     m6h: 'Three languages', m6p: 'Polish, Ukrainian and English. The client quote can be in a different language from the app.',
+    m7h: 'Online business card', m7p: 'A free page for your company at floorsio.pl/m/…: phone, e-mail, logo and up to 5 project photos. Paste the link into your ads or send it to clients.',
+    m8h: 'Start without an account', m8p: 'On Android you can start without signing up. After 7 days create a free account – all your jobs move to it.',
     priceH: 'Free, with everything', priceSub: 'No subscription, no trial period and no ads.',
-    freeP: 'Every feature from day one. No card – just create an account.',
+    freeP: 'Every feature from day one. No card. On Android, no account needed for the first 7 days.',
     supH: 'Support the project', supP: 'Floorsio is an independent project with no investors and no ads. If it saves you time, you can chip in voluntarily – for the server and new features.', supBtn: 'Buy us a coffee', supTop: 'Support', supHero: 'Saves you time? Support the project',
     inc1: 'Unlimited jobs and rooms', inc2: 'Phone and computer on one account', inc3: 'Encryption and Google Drive backup', inc4: 'New versions for free',
     faqH: 'Questions',
@@ -549,6 +557,7 @@ var T = {
     q3: 'Can anyone see my clients’ details?', a3: 'No. Data is encrypted on the phone with your password and the server stores only the ciphertext. Photos never leave the phone.',
     q4: 'What if I forget my password?', a4: 'When you create your account you get a recovery key – write it down on paper or keep it in a password manager. With it you can set a new password and read all your data. We never email it and keep no copy, because, like your password, it unlocks the encryption.',
     q5: 'Will Floorsio become paid?', a5: 'Floorsio is free and runs on voluntary support. If anything ever changes, we will tell you in the app well in advance. Your jobs always stay yours: on your phone and in your Google Drive backup.',
+    q8: 'Do I need an account right away?', a8: 'Not on Android. For 7 days you work without an account and your jobs are saved only on the phone. Then the app asks you to create a free account, and everything you have done moves to it. In the browser you need an account from the start.',
     q7: 'Does the browser version encrypt data too?', a7: 'Yes, just like the Android app. Your browser encrypts the data with your password before sending anything, and the server stores only the ciphertext. On someone else’s computer, sign out when you are done – the key is then removed from that browser too.',
     q6: 'How do I delete my account?', a6: 'In the app: Settings, Account card, “Delete account”. The account and its encrypted data are removed from the server immediately. Details: <a href="/usun-konto.html">account deletion</a> (in Polish).',
     finalH: 'Do your next survey in Floorsio',
