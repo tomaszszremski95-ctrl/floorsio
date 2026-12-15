@@ -8,6 +8,7 @@ import { projectMaterials } from './shopping.js';
 import { PlanEditor } from './plan2d.js';
 import { fmt } from './geom.js';
 import { cutListHtml } from './cutplan.js';
+import { madeLine } from './bridge.js';
 import { t, T, LOC, curLang, withDoc } from './i18n.js';
 
 export function planImage(room, { floor = true, furniture = false, px = 1400, cuts = false } = {}) {
@@ -44,12 +45,8 @@ th{background:#f6f3ee;font-size:11px} td.n,th.n{text-align:right;white-space:now
 `;
 
 export const DOC_CSS = CSS;
-/** Stopka „Przygotowano w Floorsio” na dokumentach dla klienta (wycena, protokół); monter może ją wyłączyć w Ustawieniach. */
-export function madeWith(s) {
-  if (s.docBrand === false) return '';
-  const path = { uk: 'uk/', en: 'en/' }[curLang()] || '';
-  return `<div class="made">${t("Przygotowano w Floorsio – darmowej aplikacji dla montażystów podłóg i drzwi")} · <a href="https://floorsio.pl/${path}?ref=pdf">floorsio.pl</a></div>`;
-}
+/** Stopka „Przygotowano w Floorsio” – zawsze (bez wyłącznika w Ustawieniach). */
+export function madeWith() { return madeLine(); }
 /** Logo firmy do dokumentów (tylko obrazek zapisany przez aplikację). */
 export function logoImg(s, cls = 'clogo') {
   const l = s.company?.logo;

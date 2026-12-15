@@ -1,6 +1,6 @@
 // Most do Androida (WebView) z zamiennikami dla przeglądarki.
 import { toast } from './ui.js';
-import { t, T } from './i18n.js';
+import { t, T, curLang } from './i18n.js';
 
 const A = () => window.AndroidBridge;
 export const isAndroid = () => !!A();
@@ -66,8 +66,17 @@ export function canvasToBlob(canvas, type = 'image/png', q = 0.92) {
   return new Promise((res) => canvas.toBlob(res, type, q));
 }
 
-/** Drukowanie / zapis PDF przez systemowe okno drukowania. */
+/** Stopka „Przygotowano w Floorsio” – na każdym dokumencie PDF, bez wyłącznika (styl w linii: działa też w dokumentach bez DOC_CSS). */
+export function madeLine() {
+  const path = { uk: 'uk/', en: 'en/' }[curLang()] || '';
+  const st = 'margin-top:28px;padding-top:6px;border-top:1px solid #eee;color:#999;font-size:9px;text-align:center';
+  return `<div class="made" style="${st}">${t("Przygotowano w Floorsio – darmowej aplikacji dla montażystów podłóg i drzwi")} · <a href="https://floorsio.pl/${path}?ref=pdf" style="color:#999;text-decoration:none">floorsio.pl</a></div>`;
+}
+const withMade = (html) => (/class="made"/.test(html) ? html : /<\/body>/i.test(html) ? html.replace(/<\/body>/i, `${madeLine()}</body>`) : html + madeLine());
+
+/** Drukowanie / zapis PDF przez systemowe okno drukowania. Każdy dokument dostaje stopkę Floorsio. */
 export function printHtml(html, jobName = t("Dokument")) {
+  html = withMade(html);
   if (A() && A().printHtml) { A().printHtml(html, jobName); return; }
   const ifr = document.createElement('iframe');
   Object.assign(ifr.style, { position: 'fixed', right: '0', bottom: '0', width: '0', height: '0', border: '0' });

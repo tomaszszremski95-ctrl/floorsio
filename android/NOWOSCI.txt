@@ -1,2 +1,4 @@
-Poprawki aplikacji z serwera są podpisane – telefon uruchamia tylko kod wydany przez Floorsio
-Dodatkowa ochrona przed złośliwym kodem na stronach aplikacji
+Wizytówka w internecie: opis firmy, usługi z cenami „od”, obszar działania i godziny pracy
+Listwy przypodłogowe można zdjąć z wybranych ścian, okna balkonowe i wymiary okien na planie
+Rodzaje progów, grubość muru przy drzwiach
+Na Androidzie 7 dni bez zakładania konta

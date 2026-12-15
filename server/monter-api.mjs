@@ -882,8 +882,10 @@ function profImage(dataUrl, { png = false, max }) {
 function profOwnView(uid) {
   const p = db.profiles[uid];
   if (!p) return null;
-  return { slug: p.slug, name: p.name, address: p.address, phone: p.phone, email: p.email, lang: p.lang, logo: p.logo || null, photos: p.photos || [], hidden: !!p.hidden, updated: p.updated, url: `https://floorsio.pl/m/${p.slug}/` };
+  return { slug: p.slug, name: p.name, address: p.address, phone: p.phone, email: p.email, lang: p.lang, logo: p.logo || null, photos: p.photos || [],
+    about: p.about || '', area: p.area || '', hours: p.hours || '', services: p.services || [], hidden: !!p.hidden, updated: p.updated, url: `https://floorsio.pl/m/${p.slug}/` };
 }
+const MAX_SERVICES = 12, SVC_UNITS = ['m2', 'mb', 'szt', 'kpl'];
 async function saveProfileReq(u, b) {
   const str = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
   const slug = String(b.slug || '').trim().toLowerCase();
@@ -897,6 +899,17 @@ async function saveProfileReq(u, b) {
   if (email && !EMAIL_RE.test(email)) fail(400, 'Niepoprawny adres e-mail.');
   if (!phone && !email) fail(400, 'Podaj telefon albo e-mail – klient musi mieć jak się skontaktować.');
   const lang = ['pl', 'uk', 'en'].includes(b.lang) ? b.lang : 'pl';
+  // opis może mieć akapity: zostawiamy pojedyncze i podwójne przejścia do nowej linii
+  const about = String(b.about ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 800);
+  const area = str(b.area, 120), hours = str(b.hours, 80);
+  const svIn = Array.isArray(b.services) ? b.services : [];
+  if (svIn.length > MAX_SERVICES) fail(400, `Najwyżej ${MAX_SERVICES} usług.`);
+  const services = svIn.map((x) => {
+    const sName = str(x?.name, 60);
+    const price = x?.price == null || x.price === '' ? null : Number(x.price);
+    if (price != null && !(Number.isFinite(price) && price > 0 && price <= 100000)) fail(400, 'Niepoprawna cena usługi.');
+    return { name: sName, price: price == null ? null : Math.round(price * 100) / 100, unit: SVC_UNITS.includes(x?.unit) ? x.unit : 'kpl' };
+  }).filter((x) => x.name.length >= 2);
   const old = db.profiles[u.id] || null;
   const oldFiles = new Set(old ? profFiles(old) : []);
   const dir = join(PROF_DIR, u.id);
@@ -916,7 +929,7 @@ async function saveProfileReq(u, b) {
       else photos.push(store1(profImage(x?.data, { max: MAX_PHOTO_BYTES })));
     }
     const now = new Date().toISOString();
-    const p = { slug, name, address, phone, email, lang, logo, photos, created: old?.created || now, updated: now, ...(old?.hidden ? { hidden: true } : {}) };
+    const p = { slug, name, address, phone, email, lang, logo, photos, about, area, hours, services, created: old?.created || now, updated: now, ...(old?.hidden ? { hidden: true } : {}) };
     db.profiles[u.id] = p; saveProfiles();
     // pliki, których nowa wersja już nie używa
     const used = new Set(profFiles(p));
@@ -928,9 +941,9 @@ async function saveProfileReq(u, b) {
   }
 }
 const PROF_L = {
-  pl: { call: 'Zadzwoń', mail: 'Napisz e-mail', works: 'Realizacje', trade: 'Montaż podłóg i drzwi', made: 'Wizytówka z aplikacji Floorsio – darmowej aplikacji dla montażystów podłóg i drzwi', report: 'Zgłoś nadużycie', nf: 'Nie ma takiej wizytówki', nfHint: 'Sprawdź adres albo wróć na stronę Floorsio.' },
-  uk: { call: 'Подзвонити', mail: 'Написати e-mail', works: 'Виконані роботи', trade: 'Монтаж підлоги та дверей', made: 'Візитка з Floorsio – безкоштовного застосунку для майстрів підлоги й дверей', report: 'Поскаржитися', nf: 'Такої візитки немає', nfHint: 'Перевірте адресу або поверніться на сайт Floorsio.' },
-  en: { call: 'Call', mail: 'Send an e-mail', works: 'Recent work', trade: 'Floor and door installation', made: 'Business card made with Floorsio – a free app for floor and door installers', report: 'Report abuse', nf: 'No such business card', nfHint: 'Check the address or go back to Floorsio.' },
+  pl: { about: 'O firmie', svc: 'Usługi i ceny', from: 'od', area: 'Obszar działania', hours: 'Godziny pracy', ask: 'wycena indywidualna', u: { m2: 'zł/m²', mb: 'zł/mb', szt: 'zł/szt.', kpl: 'zł' }, call: 'Zadzwoń', mail: 'Napisz e-mail', works: 'Realizacje', trade: 'Montaż podłóg i drzwi', made: 'Wizytówka z aplikacji Floorsio – darmowej aplikacji dla montażystów podłóg i drzwi', report: 'Zgłoś nadużycie', nf: 'Nie ma takiej wizytówki', nfHint: 'Sprawdź adres albo wróć na stronę Floorsio.' },
+  uk: { about: 'Про фірму', svc: 'Послуги й ціни', from: 'від', area: 'Район роботи', hours: 'Години роботи', ask: 'ціна індивідуально', u: { m2: 'зл/м²', mb: 'зл/пог. м', szt: 'зл/шт.', kpl: 'зл' }, call: 'Подзвонити', mail: 'Написати e-mail', works: 'Виконані роботи', trade: 'Монтаж підлоги та дверей', made: 'Візитка з Floorsio – безкоштовного застосунку для майстрів підлоги й дверей', report: 'Поскаржитися', nf: 'Такої візитки немає', nfHint: 'Перевірте адресу або поверніться на сайт Floorsio.' },
+  en: { about: 'About us', svc: 'Services and prices', from: 'from', area: 'Service area', hours: 'Opening hours', ask: 'price on request', u: { m2: 'PLN/m²', mb: 'PLN/m', szt: 'PLN/pc', kpl: 'PLN' }, call: 'Call', mail: 'Send an e-mail', works: 'Recent work', trade: 'Floor and door installation', made: 'Business card made with Floorsio – a free app for floor and door installers', report: 'Report abuse', nf: 'No such business card', nfHint: 'Check the address or go back to Floorsio.' },
 };
 const PROF_HEADERS = { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff',
   'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
@@ -941,17 +954,21 @@ h1{margin:0;font-size:26px;line-height:1.2}.trade{color:#8a7f75;margin:2px 0 0}.
 .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 18px;border-radius:12px;font-weight:700;text-decoration:none;border:2px solid #e0742b;color:#b4561a}
 .btn.pri{background:#e0742b;color:#fff}.btn small{font-weight:400;opacity:.85}h2{font-size:18px;margin:28px 0 12px}
 .gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}.gal img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;display:block;background:#e9e4de}
-footer{margin-top:30px;font-size:13px;color:#8a7f75;text-align:center}footer a{color:#8a7f75}@media(max-width:480px){h1{font-size:22px}.logo{width:64px;height:64px}}`;
+footer{margin-top:30px;font-size:13px;color:#8a7f75;text-align:center}footer a{color:#8a7f75}@media(max-width:480px){h1{font-size:22px}.logo{width:64px;height:64px}}
+.facts{display:flex;flex-wrap:wrap;gap:10px 28px;margin:16px 4px 0;color:#4d4540}.facts b{display:block;font-size:13px;color:#8a7f75;font-weight:600}
+.about p{margin:0 0 10px}.about p:last-child{margin:0}.svc{width:100%;border-collapse:collapse}.svc td{padding:10px 0;border-bottom:1px solid #f0ebe5;vertical-align:top}
+.svc tr:last-child td{border-bottom:0}.svc .pr{text-align:right;white-space:nowrap;padding-left:14px;color:#4d4540}.svc .pr b{color:#2b2622;font-size:17px}.svc .ask{color:#8a7f75;font-size:14px}`;
+const fmtPrice = (v, lang) => new Intl.NumberFormat(lang === 'en' ? 'en-GB' : lang === 'uk' ? 'uk-UA' : 'pl-PL', { maximumFractionDigits: 2 }).format(v);
 const jsonLd = (o) => JSON.stringify(o).replace(/</g, '\\u003c');
 function profilePage(p) {
   const L = PROF_L[p.lang] || PROF_L.pl;
   const base = `https://floorsio.pl/m/${p.slug}/`;
   const img = (f) => `/m/${p.slug}/${f}`;
   const tel = p.phone ? p.phone.replace(/[^+0-9]/g, '') : '';
-  const desc = [L.trade, p.address, p.phone].filter(Boolean).join(' · ');
+  const desc = (p.about ? `${p.about.replace(/\s+/g, ' ').slice(0, 150)}${p.about.length > 150 ? '…' : ''}` : '') || [L.trade, p.address || p.area, p.phone].filter(Boolean).join(' · ');
   const og = p.photos[0] || p.logo;
   const ld = { '@context': 'https://schema.org', '@type': 'HomeAndConstructionBusiness', name: p.name, url: base, ...(p.phone ? { telephone: p.phone } : {}), ...(p.email ? { email: p.email } : {}),
-    ...(p.address ? { address: p.address } : {}), ...(p.logo ? { logo: `https://floorsio.pl${img(p.logo)}` } : {}), ...(p.photos.length ? { image: p.photos.map((f) => `https://floorsio.pl${img(f)}`) } : {}) };
+    ...(p.address ? { address: p.address } : {}), ...(p.area ? { areaServed: p.area } : {}), ...(p.about ? { description: p.about.slice(0, 300) } : {}), ...(p.logo ? { logo: `https://floorsio.pl${img(p.logo)}` } : {}), ...(p.photos.length ? { image: p.photos.map((f) => `https://floorsio.pl${img(f)}`) } : {}) };
   return `<!DOCTYPE html><html lang="${p.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(p.name)} – ${esc(L.trade)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${base}">
 <meta property="og:type" content="website"><meta property="og:title" content="${esc(p.name)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${base}">${og ? `<meta property="og:image" content="https://floorsio.pl${img(og)}">` : ''}
@@ -959,6 +976,9 @@ function profilePage(p) {
 <div class="card"><div class="top">${p.logo ? `<img class="logo" src="${img(p.logo)}" alt="">` : ''}<div><h1>${esc(p.name)}</h1><p class="trade">${esc(L.trade)}</p></div></div>
 ${p.address ? `<p class="addr">${esc(p.address)}</p>` : ''}
 <div class="acts">${tel ? `<a class="btn pri" href="tel:${esc(tel)}">${esc(L.call)} <small>${esc(p.phone)}</small></a>` : ''}${p.email ? `<a class="btn" href="mailto:${esc(p.email)}">${esc(L.mail)}</a>` : ''}</div></div>
+${p.area || p.hours ? `<div class="facts">${p.area ? `<div><b>${esc(L.area)}</b>${esc(p.area)}</div>` : ''}${p.hours ? `<div><b>${esc(L.hours)}</b>${esc(p.hours)}</div>` : ''}</div>` : ''}
+${p.about ? `<h2>${esc(L.about)}</h2><div class="card about">${p.about.split(/\n{2,}/).map((para) => `<p>${esc(para).replace(/\n/g, '<br>')}</p>`).join('')}</div>` : ''}
+${p.services?.length ? `<h2>${esc(L.svc)}</h2><div class="card"><table class="svc">${p.services.map((x) => `<tr><td>${esc(x.name)}</td><td class="pr">${x.price ? `${esc(L.from)} <b>${esc(fmtPrice(x.price, p.lang))}</b> ${esc(L.u[x.unit] || L.u.kpl)}` : `<span class="ask">${esc(L.ask)}</span>`}</td></tr>`).join('')}</table></div>` : ''}
 ${p.photos.length ? `<h2>${esc(L.works)}</h2><div class="gal">${p.photos.map((f, i) => `<img src="${img(f)}" alt="${esc(`${p.name} – ${L.works} ${i + 1}`)}" loading="${i > 1 ? 'lazy' : 'eager'}">`).join('')}</div>` : ''}
 <footer><a href="https://floorsio.pl/${p.lang === 'pl' ? '' : `${p.lang}/`}?ref=wizytowka">${esc(L.made)}</a><br><a href="mailto:contact@floorsio.pl?subject=${encodeURIComponent(`Wizytówka ${p.slug}`)}">${esc(L.report)}</a></footer>
 </main></body></html>`;

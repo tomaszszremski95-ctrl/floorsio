@@ -6,9 +6,12 @@ import { h, icon, sheet, toast, confirmDlg, field, textInput, toggle } from './u
 import { store } from './store.js';
 import { api, currentUser, SITE, isGuest, guestAuth } from './account.js';
 import { shareText, openExternal } from './bridge.js';
-import { t, curLang } from './i18n.js';
+import { t, T, curLang } from './i18n.js';
 
 const MAX_PHOTOS = 5;
+const MAX_SERVICES = 12, MAX_ABOUT = 800;
+// jednostki cen na wizytówce (te same kody sprawdza serwer)
+const SVC_UNITS = [['m2', T("zł/m²")], ['mb', T("zł/mb")], ['szt', T("zł/szt.")], ['kpl', T("zł/usługa")]];
 const PHOTO_MAX_SIDE = 1600;
 const PHOTO_MAX_B64 = 1150 * 1024; // ~850 KB po zdekodowaniu – serwer przyjmie do 900 KB
 
@@ -97,6 +100,10 @@ function profileSheet(existing, onSaved) {
     // logo: keep – to z serwera; new – z Ustawień; none – bez logo
     logo: existing ? (existing.logo ? 'keep' : 'none') : (c.logo ? 'new' : 'none'),
     photos: (existing?.photos || []).map((f) => ({ keep: f, src: null })),
+    about: existing?.about ?? '',
+    area: existing?.area ?? '',
+    hours: existing?.hours ?? '',
+    services: (existing?.services || []).map((x) => ({ ...x })),
     agree: !!existing,
   };
   let slugTouched = !!existing;
@@ -147,6 +154,32 @@ function profileSheet(existing, onSaved) {
     drawPhotos();
   });
 
+  // usługi z cenami „od” (najwyżej MAX_SERVICES)
+  const svcBox = h('div', { class: 'prof-svcs' });
+  const svcCount = h('span', { class: 'muted small' });
+  const drawSvcs = () => {
+    svcBox.replaceChildren(...st.services.map((x, i) => {
+      const nm = h('input', { class: 'input', type: 'text', maxlength: 60, value: x.name || '', placeholder: t("np. Układanie paneli"), 'aria-label': t("Usługa"), oninput: (e) => { x.name = e.target.value; } });
+      const pr = h('input', { class: 'input', type: 'number', min: 0, step: 1, inputmode: 'decimal', value: x.price ?? '', placeholder: t("od"), 'aria-label': t("Cena od"), oninput: (e) => { x.price = e.target.value === '' ? null : +e.target.value; } });
+      const un = h('select', { class: 'input', 'aria-label': t("Jednostka"), onchange: (e) => { x.unit = e.target.value; } },
+        SVC_UNITS.map(([k, l]) => h('option', { value: k, selected: (x.unit || 'm2') === k }, t(l))));
+      return h('div', { class: 'prof-svc' }, nm, pr, un,
+        h('button', { class: 'icon-btn', title: t("Usuń"), onclick: (e) => { e.preventDefault(); st.services.splice(i, 1); drawSvcs(); } }, icon('trash')));
+    }));
+    svcCount.textContent = t("{0} z {1}", st.services.length, MAX_SERVICES);
+    // .btn ma własne display – atrybut hidden by nie zadziałał
+    addSvc.style.display = st.services.length >= MAX_SERVICES ? 'none' : '';
+    fromRates.style.display = st.services.length > 0 ? 'none' : '';
+  };
+  const addSvc = h('button', { class: 'btn small', onclick: (e) => { e.preventDefault(); st.services.push({ name: '', price: null, unit: 'm2' }); drawSvcs(); svcBox.querySelector('.prof-svc:last-child input')?.focus(); } }, t("+ Dodaj usługę"));
+  const fromRates = h('button', { class: 'btn small', onclick: (e) => {
+    e.preventDefault();
+    const unitOf = (u) => ({ 'm²': 'm2', mb: 'mb', 'szt.': 'szt', 'kpl.': 'kpl' }[u] || 'kpl');
+    st.services = Object.values(store.settings.rates || {}).filter((r) => r.price > 0).slice(0, MAX_SERVICES)
+      .map((r) => ({ name: t(r.name).slice(0, 60), price: Math.round(r.price), unit: unitOf(r.unit) }));
+    drawSvcs(); toast(t("Wstawiono stawki robocizny – popraw nazwy i ceny tak, jak podajesz klientom."), 3500);
+  } }, t("Wstaw z moich stawek"));
+
   body.append(
     h('p', { class: 'muted small' }, t("Te dane będą publiczne – zobaczy je każdy, kto otworzy link (także Google). Zlecenia i dane klientów nie trafiają na wizytówkę.")),
     field(t("Nazwa firmy"), nameInp),
@@ -156,12 +189,20 @@ function profileSheet(existing, onSaved) {
       field(t("E-mail"), textInput(st.email, (v) => { st.email = v; }, '', 'email'))),
     logoBox,
     field(t("Adres wizytówki"), slugInp), urlInfo,
+    field(t("O firmie"), h('textarea', { class: 'input', rows: 4, maxlength: MAX_ABOUT, placeholder: t("np. Od 12 lat układam panele, deski i jodełkę. Pracuję sam, sprzątam po sobie, daję 2 lata gwarancji."), oninput: (e) => { st.about = e.target.value; } }, st.about)),
+    h('div', { class: 'row2' },
+      field(t("Obszar działania"), textInput(st.area, (v) => { st.area = v; }, t("np. Łódź i 50 km wokół"))),
+      field(t("Godziny pracy"), textInput(st.hours, (v) => { st.hours = v; }, t("np. pn–pt 7–17, sob. 8–13")))),
+    h('div', { class: 'row-between' }, h('b', {}, t("Usługi i ceny")), svcCount),
+    svcBox,
+    h('div', { class: 'btn-row' }, addSvc, fromRates),
+    h('p', { class: 'muted small' }, t("Na stronie pokażą się jako „od … zł”. Wpisz ceny, jakie podajesz klientom. Cennik możesz pominąć.")),
     h('div', { class: 'row-between' }, h('b', {}, t("Zdjęcia realizacji")), count),
     grid, fileInp,
     h('p', { class: 'muted small' }, t("Wybieraj zdjęcia bez twarzy, numerów mieszkań i dokumentów klienta. Aplikacja zmniejsza zdjęcia i usuwa z nich dane o miejscu wykonania.")),
     toggle(t("Rozumiem, że wizytówka będzie publiczna"), st.agree, (v) => { st.agree = v; }),
   );
-  drawLogo(); drawPhotos(); updUrl();
+  drawLogo(); drawPhotos(); drawSvcs(); updUrl();
 
   let busy = false;
   const save = async () => {
@@ -176,6 +217,8 @@ function profileSheet(existing, onSaved) {
         slug: st.slug, name: st.name, address: st.address, phone: st.phone, email: st.email, lang: curLang(),
         logo: st.logo === 'keep' ? { keep: true } : st.logo === 'new' && c.logo ? { data: c.logo } : null,
         photos: st.photos.map((ph) => (ph.keep ? { keep: ph.keep } : { data: ph.data })),
+        about: st.about, area: st.area, hours: st.hours,
+        services: st.services.filter((x) => (x.name || '').trim()).map((x) => ({ name: x.name.trim(), price: Number.isFinite(x.price) && x.price > 0 ? x.price : null, unit: x.unit || 'm2' })),
       } });
       toast(existing ? t("Wizytówka zaktualizowana") : t("Wizytówka opublikowana: {0}", r.profile.url), 4000);
       onSaved(r.profile);

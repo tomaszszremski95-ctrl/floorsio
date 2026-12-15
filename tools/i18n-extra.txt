@@ -70,3 +70,5 @@ Potwierdź adres e-mail, zanim opublikujesz wizytówkę.
 Za dużo zmian – spróbuj za godzinę.
 różnica {0} mm
 różnica do {0} mm
+Najwyżej 12 usług.
+Niepoprawna cena usługi.
