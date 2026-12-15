@@ -1,7 +1,7 @@
 // Dokumenty do druku/PDF: wycena dla klienta, karta montażu, listy tekstowe.
 import { store } from './store.js';
 import { esc } from './ui.js';
-import { roomMaterials, projectQuote, money, doorInfo, roomLayout, patternName, lineName } from './materials.js';
+import { roomMaterials, projectQuote, money, doorInfo, roomLayout, patternName, lineName, thresholdText, noSkirtLabel } from './materials.js';
 import { decorById, PATTERNS, LOCK_TYPES } from './catalog.js';
 import { skirtingLabel } from './finishes.js';
 import { projectMaterials } from './shopping.js';
@@ -139,7 +139,7 @@ export function shoppingText(project) {
   for (const u of pm.underlay) tv += t("• Podkład: {0} m²\n", fmt(u.rolls * u.roll, 0));
   if (pm.foil) tv += t("• Folia PE 0,2 mm: {0} m²\n", Math.ceil(pm.foil));
   for (const s of pm.skirting) tv += (pm.skirting.length > 1 ? `[${s.label}]\n` : '') + t("• Listwy przypodłogowe {0} m: {1} szt.\n• Narożniki wewn.: {2}, zewn.: {3}\n• Zaślepki: {4}, łączniki: {5}, klipsy: {6}\n", s.len, s.pieces, s.cornersIn, s.cornersOut, s.endCaps, s.joints, s.clips);
-  if (pm.thresholds.length) tv += t("• Listwy progowe: {0}\n", pm.thresholds.map((x) => `${x.n} × ${t("{0} cm", x.len)}`).join(', '));
+  for (const x of pm.thresholds) tv += `• ${thresholdText(x)}\n`;
   if (pm.leveling) tv += t("• Masa samopoziomująca 25 kg: {0} worków\n", pm.leveling.bags);
   if (pm.primer) tv += t("• Grunt: {0} l\n", Math.ceil(pm.primer));
   if (pm.glue) tv += t("• Klej: {0} kg\n", pm.glue);
@@ -180,8 +180,8 @@ export function installCardHtml(project) {
       <tr><th>${t("Dylatacja")}</th><td>${f.gap} mm</td></tr>
       ${lay?.rules && lay.staggerReq != null ? `<tr><th>${t("Przesunięcie łączeń")}</th><td>${t("min. {0} cm · min. kawałek {1} cm · skrajny rząd min. {2} cm", fmt(lay.rules.stagger, 0), fmt(lay.rules.minPiece, 0), fmt(lay.rules.minRow, 0))} <small class="muted">(${lay.rules.custom ? t("wartości montera") : lay.rules.brand && lay.rules.ok.length ? t("zalecenia {0}", esc(lay.rules.brand)) : t("wartości typowe – sprawdź instrukcję w paczce")})</small>${lay.staggerMin != null ? t(" – w planie najmniej {0} cm{1}", fmt(lay.staggerMin, 1), lay.staggerViol ? ` <b class="warn">${t("⚠ za blisko w {0} miejscach", lay.staggerViol)}</b>` : ' ✓') : ''}</td></tr>` : ''}
       <tr><th>${t("Zamówienie")}</th><td>${mt.order ? t("{0} op. ({1} szt. z zapasem {2}%) · odpad {3}%", mt.order.packsSim, mt.order.simPlanks, f.reserve, fmt(lay.wastePct, 1)) : '—'}${lay?.A ? t(" · klepki A: {0}, B: {1}", lay.A, lay.B) : ''}</td></tr>
-      ${mt.skirting ? `<tr><th>${t("Listwy")}</th><td>${esc(skirtingLabel(r))}<br>${t("{0} mb → {1} szt. · narożniki wewn. {2}, zewn. {3} · zaślepki {4}", fmt(mt.skirtingM), mt.skirting.pieces, mt.skirting.cornersIn, mt.skirting.cornersOut, mt.skirting.endCaps)}</td></tr>` : ''}
-      ${mt.thresholds?.length ? `<tr><th>${t("Progi")}</th><td>${mt.thresholds.map((x) => t("{0} cm (otwór {1} cm)", x.len, x.width)).join(', ')}</td></tr>` : ''}
+      ${mt.skirting ? `<tr><th>${t("Listwy")}</th><td>${esc(skirtingLabel(r))}<br>${t("{0} mb → {1} szt. · narożniki wewn. {2}, zewn. {3} · zaślepki {4}", fmt(mt.skirtingM), mt.skirting.pieces, mt.skirting.cornersIn, mt.skirting.cornersOut, mt.skirting.endCaps)}${noSkirtLabel(r) ? `<br><b>${t("Bez listwy: {0}", esc(noSkirtLabel(r)))}</b>` : ''}</td></tr>` : ''}
+      ${mt.thresholds?.length ? `<tr><th>${t("Progi")}</th><td>${mt.thresholds.map((x) => `${esc(thresholdText(x))} – ${t("otwór {0} cm", x.width)}${x.other ? ` → ${esc(x.other)}` : ''}`).join('<br>')}</td></tr>` : ''}
       ${r.notes ? `<tr><th>${t("Uwagi")}</th><td>${esc(r.notes)}</td></tr>` : ''}
     </table>
     ${(lay?.warnings || []).map((w) => `<p class="warn">⚠ ${esc(w)}</p>`).join('')}

@@ -808,6 +808,194 @@ function readBody(req, max = SMALL_BODY) {
 }
 const ipOf = (req) => { const ra = req.socket.remoteAddress || ''; return (ra === '127.0.0.1' || ra === '::1' || ra === '::ffff:127.0.0.1') && req.headers['x-real-ip'] ? String(req.headers['x-real-ip']) : ra; };
 
+// ---------- wizytówki montażystów (floorsio.pl/m/nazwa/) ----------
+// Jedyne dane, które serwer pokazuje publicznie – i tylko te, które monter sam wpisał i opublikował w aplikacji:
+// nazwa firmy, adres, telefon, e-mail, logo i najwyżej 5 zdjęć realizacji. Nic ze zleceń (te są zaszyfrowane).
+// Zdjęcia: aplikacja zmniejsza je w telefonie, serwer usuwa jeszcze metadane (EXIF z GPS, opis aparatu).
+const PROF_DIR = join(DATA, 'profiles');
+mkdirSync(PROF_DIR, { recursive: true });
+db.profiles = readJSON('profiles.json', {}); // uid -> { slug, name, address, phone, email, lang, logo, photos[], created, updated, hidden? }
+const saveProfiles = () => writeJSON('profiles.json', db.profiles);
+const MAX_PHOTOS = 5, MAX_PHOTO_BYTES = 900 * 1024, MAX_LOGO_BYTES = 300 * 1024;
+const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38})[a-z0-9]$/;
+const SLUG_RESERVED = new Set(['admin', 'api', 'app', 'apk', 'www', 'floorsio', 'pomoc', 'kontakt', 'regulamin', 'prywatnosc', 'login', 'konto', 'sitemap', 'uk', 'en', 'pl', 'test', 'null', 'undefined', 'index']);
+const IMG_NAME_RE = /^[a-z0-9]{16}\.(jpg|png)$/;
+const profFiles = (p) => [p.logo, ...(p.photos || [])].filter(Boolean);
+const profImgPath = (uid, name) => join(PROF_DIR, uid, name);
+function profileBySlug(slug) {
+  for (const [uid, p] of Object.entries(db.profiles)) if (p.slug === slug) return { uid, p };
+  return null;
+}
+function removeProfile(uid) {
+  if (!db.profiles[uid]) return false;
+  delete db.profiles[uid]; saveProfiles();
+  rmSync(join(PROF_DIR, uid), { recursive: true, force: true });
+  return true;
+}
+/** JPEG bez segmentów APP1–APP15 i komentarzy (EXIF, XMP, GPS); null = to nie jest poprawny JPEG. */
+function stripJpeg(buf) {
+  if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+  const out = [buf.subarray(0, 2)];
+  let i = 2;
+  while (i + 1 < buf.length) {
+    if (buf[i] !== 0xff) return null;
+    const m = buf[i + 1];
+    if (m === 0xff) { i++; continue; } // bajty wypełnienia
+    if (m === 0xd9) { out.push(buf.subarray(i, i + 2)); return Buffer.concat(out); }
+    if (m === 0xda) { out.push(buf.subarray(i)); return Buffer.concat(out); } // dalej już dane obrazu
+    if (m === 0x01 || (m >= 0xd0 && m <= 0xd7)) { out.push(buf.subarray(i, i + 2)); i += 2; continue; }
+    if (i + 4 > buf.length) return null;
+    const len = buf.readUInt16BE(i + 2);
+    if (len < 2 || i + 2 + len > buf.length) return null;
+    if (!((m >= 0xe1 && m <= 0xef) || m === 0xfe)) out.push(buf.subarray(i, i + 2 + len));
+    i += 2 + len;
+  }
+  return null;
+}
+/** PNG tylko z fragmentami potrzebnymi do wyświetlenia (bez tekstów, EXIF, czasu). */
+function stripPng(buf) {
+  const SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  if (buf.length < 8 || !buf.subarray(0, 8).equals(SIG)) return null;
+  const KEEP = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'pHYs']);
+  const out = [SIG];
+  let i = 8, end = false;
+  while (i + 12 <= buf.length) {
+    const len = buf.readUInt32BE(i), type = buf.toString('latin1', i + 4, i + 8);
+    if (i + 12 + len > buf.length) return null;
+    if (KEEP.has(type)) out.push(buf.subarray(i, i + 12 + len));
+    i += 12 + len;
+    if (type === 'IEND') { end = true; break; }
+  }
+  return end ? Buffer.concat(out) : null;
+}
+/** Obrazek z aplikacji (data:image/…;base64) → { buf, ext } bez metadanych albo błąd 400. */
+function profImage(dataUrl, { png = false, max }) {
+  const m = typeof dataUrl === 'string' && dataUrl.match(/^data:image\/(jpeg|png);base64,([A-Za-z0-9+/]+={0,2})$/);
+  if (!m || (m[1] === 'png' && !png)) fail(400, png ? 'Logo musi być plikiem JPG albo PNG.' : 'Zdjęcie musi być plikiem JPG.');
+  const raw = Buffer.from(m[2], 'base64');
+  if (raw.length > max) fail(413, 'Za duży plik obrazka.');
+  const buf = m[1] === 'png' ? stripPng(raw) : stripJpeg(raw);
+  if (!buf) fail(400, 'Uszkodzony plik obrazka.');
+  return { buf, ext: m[1] === 'png' ? 'png' : 'jpg' };
+}
+/** Profil dla właściciela (w aplikacji) – adresy obrazków względne do strony wizytówki. */
+function profOwnView(uid) {
+  const p = db.profiles[uid];
+  if (!p) return null;
+  return { slug: p.slug, name: p.name, address: p.address, phone: p.phone, email: p.email, lang: p.lang, logo: p.logo || null, photos: p.photos || [], hidden: !!p.hidden, updated: p.updated, url: `https://floorsio.pl/m/${p.slug}/` };
+}
+async function saveProfileReq(u, b) {
+  const str = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+  const slug = String(b.slug || '').trim().toLowerCase();
+  if (!SLUG_RE.test(slug) || slug.includes('--')) fail(400, 'Adres wizytówki: 3–40 znaków – małe litery bez polskich znaków, cyfry i myślniki.');
+  if (SLUG_RESERVED.has(slug)) fail(400, 'Ten adres jest zarezerwowany – wybierz inny.');
+  const other = profileBySlug(slug);
+  if (other && other.uid !== u.id) fail(409, 'Ten adres jest już zajęty – wybierz inny.');
+  const name = str(b.name, 80), address = str(b.address, 120), phone = str(b.phone, 30), email = str(b.email, 120).toLowerCase();
+  if (name.length < 2) fail(400, 'Podaj nazwę firmy.');
+  if (phone && !/^\+?[0-9 ()-]{6,30}$/.test(phone)) fail(400, 'Niepoprawny numer telefonu.');
+  if (email && !EMAIL_RE.test(email)) fail(400, 'Niepoprawny adres e-mail.');
+  if (!phone && !email) fail(400, 'Podaj telefon albo e-mail – klient musi mieć jak się skontaktować.');
+  const lang = ['pl', 'uk', 'en'].includes(b.lang) ? b.lang : 'pl';
+  const old = db.profiles[u.id] || null;
+  const oldFiles = new Set(old ? profFiles(old) : []);
+  const dir = join(PROF_DIR, u.id);
+  mkdirSync(dir, { recursive: true });
+  const written = [];
+  const store1 = (img) => { const n = `${randomBytes(12).toString('hex').slice(0, 16)}.${img.ext}`; writeFileSync(join(dir, n), img.buf); written.push(n); return n; };
+  try {
+    // logo: { keep: true } – bez zmian, { data } – nowe, brak – bez logo
+    let logo = null;
+    if (b.logo?.keep && old?.logo) logo = old.logo;
+    else if (b.logo?.data) logo = store1(profImage(b.logo.data, { png: true, max: MAX_LOGO_BYTES }));
+    const list = Array.isArray(b.photos) ? b.photos : [];
+    if (list.length > MAX_PHOTOS) fail(400, `Najwyżej ${MAX_PHOTOS} zdjęć.`);
+    const photos = [];
+    for (const x of list) {
+      if (x?.keep) { if (!oldFiles.has(x.keep) || !IMG_NAME_RE.test(x.keep)) fail(400, 'Nieznane zdjęcie – odśwież wizytówkę.'); photos.push(x.keep); }
+      else photos.push(store1(profImage(x?.data, { max: MAX_PHOTO_BYTES })));
+    }
+    const now = new Date().toISOString();
+    const p = { slug, name, address, phone, email, lang, logo, photos, created: old?.created || now, updated: now, ...(old?.hidden ? { hidden: true } : {}) };
+    db.profiles[u.id] = p; saveProfiles();
+    // pliki, których nowa wersja już nie używa
+    const used = new Set(profFiles(p));
+    for (const f of oldFiles) if (!used.has(f)) { try { unlinkSync(join(dir, f)); } catch { /* już nie ma */ } }
+    return { old, p };
+  } catch (e) {
+    for (const n of written) { try { unlinkSync(join(dir, n)); } catch { /* nic */ } }
+    throw e;
+  }
+}
+const PROF_L = {
+  pl: { call: 'Zadzwoń', mail: 'Napisz e-mail', works: 'Realizacje', trade: 'Montaż podłóg i drzwi', made: 'Wizytówka z aplikacji Floorsio – darmowej aplikacji dla montażystów podłóg i drzwi', report: 'Zgłoś nadużycie', nf: 'Nie ma takiej wizytówki', nfHint: 'Sprawdź adres albo wróć na stronę Floorsio.' },
+  uk: { call: 'Подзвонити', mail: 'Написати e-mail', works: 'Виконані роботи', trade: 'Монтаж підлоги та дверей', made: 'Візитка з Floorsio – безкоштовного застосунку для майстрів підлоги й дверей', report: 'Поскаржитися', nf: 'Такої візитки немає', nfHint: 'Перевірте адресу або поверніться на сайт Floorsio.' },
+  en: { call: 'Call', mail: 'Send an e-mail', works: 'Recent work', trade: 'Floor and door installation', made: 'Business card made with Floorsio – a free app for floor and door installers', report: 'Report abuse', nf: 'No such business card', nfHint: 'Check the address or go back to Floorsio.' },
+};
+const PROF_HEADERS = { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff',
+  'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
+const PROF_CSS = `*{box-sizing:border-box}body{margin:0;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f6f3ef;color:#2b2622}
+main{max-width:760px;margin:0 auto;padding:28px 18px 40px}.card{background:#fff;border-radius:18px;padding:22px;box-shadow:0 1px 2px rgba(60,40,20,.08)}
+.top{display:flex;gap:18px;align-items:center}.logo{width:84px;height:84px;object-fit:contain;border-radius:14px;background:#fff;border:1px solid #eee;flex:none}
+h1{margin:0;font-size:26px;line-height:1.2}.trade{color:#8a7f75;margin:2px 0 0}.addr{margin:14px 0 0;color:#4d4540}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}.btn{display:inline-flex;align-items:center;gap:8px;padding:12px 18px;border-radius:12px;font-weight:700;text-decoration:none;border:2px solid #e0742b;color:#b4561a}
+.btn.pri{background:#e0742b;color:#fff}.btn small{font-weight:400;opacity:.85}h2{font-size:18px;margin:28px 0 12px}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}.gal img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:12px;display:block;background:#e9e4de}
+footer{margin-top:30px;font-size:13px;color:#8a7f75;text-align:center}footer a{color:#8a7f75}@media(max-width:480px){h1{font-size:22px}.logo{width:64px;height:64px}}`;
+const jsonLd = (o) => JSON.stringify(o).replace(/</g, '\\u003c');
+function profilePage(p) {
+  const L = PROF_L[p.lang] || PROF_L.pl;
+  const base = `https://floorsio.pl/m/${p.slug}/`;
+  const img = (f) => `/m/${p.slug}/${f}`;
+  const tel = p.phone ? p.phone.replace(/[^+0-9]/g, '') : '';
+  const desc = [L.trade, p.address, p.phone].filter(Boolean).join(' · ');
+  const og = p.photos[0] || p.logo;
+  const ld = { '@context': 'https://schema.org', '@type': 'HomeAndConstructionBusiness', name: p.name, url: base, ...(p.phone ? { telephone: p.phone } : {}), ...(p.email ? { email: p.email } : {}),
+    ...(p.address ? { address: p.address } : {}), ...(p.logo ? { logo: `https://floorsio.pl${img(p.logo)}` } : {}), ...(p.photos.length ? { image: p.photos.map((f) => `https://floorsio.pl${img(f)}`) } : {}) };
+  return `<!DOCTYPE html><html lang="${p.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${esc(p.name)} – ${esc(L.trade)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${base}">
+<meta property="og:type" content="website"><meta property="og:title" content="${esc(p.name)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:url" content="${base}">${og ? `<meta property="og:image" content="https://floorsio.pl${img(og)}">` : ''}
+<meta name="theme-color" content="#e0742b"><style>${PROF_CSS}</style><script type="application/ld+json">${jsonLd(ld)}</script></head><body><main>
+<div class="card"><div class="top">${p.logo ? `<img class="logo" src="${img(p.logo)}" alt="">` : ''}<div><h1>${esc(p.name)}</h1><p class="trade">${esc(L.trade)}</p></div></div>
+${p.address ? `<p class="addr">${esc(p.address)}</p>` : ''}
+<div class="acts">${tel ? `<a class="btn pri" href="tel:${esc(tel)}">${esc(L.call)} <small>${esc(p.phone)}</small></a>` : ''}${p.email ? `<a class="btn" href="mailto:${esc(p.email)}">${esc(L.mail)}</a>` : ''}</div></div>
+${p.photos.length ? `<h2>${esc(L.works)}</h2><div class="gal">${p.photos.map((f, i) => `<img src="${img(f)}" alt="${esc(`${p.name} – ${L.works} ${i + 1}`)}" loading="${i > 1 ? 'lazy' : 'eager'}">`).join('')}</div>` : ''}
+<footer><a href="https://floorsio.pl/${p.lang === 'pl' ? '' : `${p.lang}/`}?ref=wizytowka">${esc(L.made)}</a><br><a href="mailto:contact@floorsio.pl?subject=${encodeURIComponent(`Wizytówka ${p.slug}`)}">${esc(L.report)}</a></footer>
+</main></body></html>`;
+}
+function profileNotFound(lang = 'pl') {
+  const L = PROF_L[lang] || PROF_L.pl;
+  return `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${esc(L.nf)}</title><style>${PROF_CSS}</style></head><body><main><div class="card"><h1>${esc(L.nf)}</h1><p>${esc(L.nfHint)}</p><p><a class="btn pri" href="https://floorsio.pl/">floorsio.pl</a></p></div></main></body></html>`;
+}
+/** Publiczne adresy /m/…: strona wizytówki, jej obrazki i mapa witryny z wizytówkami. */
+async function servePublicProfile(req, res, url) {
+  if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405); return res.end(); }
+  const head = req.method === 'HEAD';
+  if (url.pathname === '/m/sitemap.xml') {
+    const items = Object.values(db.profiles).filter((p) => !p.hidden).map((p) => `<url><loc>https://floorsio.pl/m/${p.slug}/</loc><lastmod>${p.updated.slice(0, 10)}</lastmod></url>`);
+    res.writeHead(200, { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'public, max-age=3600' });
+    return res.end(head ? undefined : `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${items.join('')}</urlset>\n`);
+  }
+  const m = url.pathname.match(/^\/m\/([a-z0-9-]{3,40})(\/([a-z0-9]{16}\.(?:jpg|png))?)?$/);
+  const found = m ? profileBySlug(m[1]) : null;
+  if (!found || found.p.hidden) { res.writeHead(404, { ...PROF_HEADERS, 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' }); return res.end(head ? undefined : profileNotFound()); }
+  const { uid, p } = found;
+  if (!m[2]) { res.writeHead(301, { Location: `/m/${p.slug}/` }); return res.end(); }
+  if (m[3]) {
+    if (!profFiles(p).includes(m[3])) { res.writeHead(404); return res.end(); }
+    try {
+      const data = await readFile(profImgPath(uid, m[3]));
+      // aplikacja z Androida (inny adres) pokazuje miniatury przy edycji – wczytuje je przez fetch
+      const origin = req.headers.origin;
+      const cors = origin && ORIGINS.has(origin) ? { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' } : {};
+      res.writeHead(200, { ...cors, 'Content-Type': m[3].endsWith('.png') ? 'image/png' : 'image/jpeg', 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff' });
+      return res.end(head ? undefined : data);
+    } catch { res.writeHead(404); return res.end(); }
+  }
+  res.writeHead(200, { ...PROF_HEADERS, 'Cache-Control': 'public, max-age=300' });
+  return res.end(head ? undefined : profilePage(p));
+}
+
 // ---------- API ----------
 async function api(req, res, path) {
   const method = req.method;
@@ -1105,10 +1293,25 @@ async function api(req, res, path) {
     if (me.role === 'admin' && !db.users.some((x) => x.id !== me.id && x.role === 'admin' && !x.blocked)) fail(400, 'Jesteś jedynym administratorem serwera – najpierw nadaj komuś uprawnienia administratora.');
     db.users = db.users.filter((x) => x !== me); saveUsers(); killSessions(me.id);
     try { unlinkSync(fpath(stateFile(me.id))); } catch { /* brak danych */ }
+    removeProfile(me.id);
     for (const a of Object.values(db.activity)) { const i = a.indexOf(me.id); if (i >= 0) a.splice(i, 1); }
     saveActivity();
     logEvent('self_delete', { u: me, ip });
     return { ok: true };
+  }
+
+  // wizytówka montażysty – publiczna strona floorsio.pl/m/nazwa/ (tylko to, co monter sam opublikował)
+  if (path === '/me/profile') {
+    needUser();
+    if (method === 'GET') return { profile: profOwnView(me.id) };
+    if (method === 'DELETE') { if (removeProfile(me.id)) logEvent('profile_delete', { u: me, ip }); return { ok: true }; }
+    if (method === 'PUT') {
+      if (isPending(me)) fail(403, 'Potwierdź adres e-mail, zanim opublikujesz wizytówkę.');
+      if (limited(`prof:${me.id}`, 30, 3600e3)) fail(429, 'Za dużo zmian – spróbuj za godzinę.');
+      const { old, p } = await saveProfileReq(me, await readBody(req, 8 * 1024 * 1024));
+      logEvent(old ? 'profile_edit' : 'profile_new', { u: me, ip, info: `/m/${p.slug}/ · zdjęć: ${p.photos.length}` });
+      return { profile: profOwnView(me.id) };
+    }
   }
 
   if (path === '/state') {
@@ -1125,6 +1328,23 @@ async function api(req, res, path) {
     needAdmin();
     const q = new URL(req.url, 'http://x').searchParams;
     if (path === '/admin/overview' && method === 'GET') return overview();
+    // wizytówki: lista, ukrycie / pokazanie, usunięcie (np. po zgłoszeniu nadużycia)
+    if (path === '/admin/profiles' && method === 'GET') {
+      return { items: Object.entries(db.profiles).map(([uid, p]) => ({ uid, login: db.users.find((x) => x.id === uid)?.login || '?', ...p }))
+        .sort((a, b) => (a.updated < b.updated ? 1 : -1)) };
+    }
+    const pm = path.match(/^\/admin\/profiles\/([A-Za-z0-9_-]+)$/);
+    if (pm) {
+      const p = db.profiles[pm[1]];
+      if (!p) fail(404, 'Nie ma takiej wizytówki.');
+      const owner = db.users.find((x) => x.id === pm[1]) || { id: pm[1], login: '?' };
+      if (method === 'PATCH') {
+        const b = await readBody(req);
+        if (typeof b.hidden === 'boolean') { if (b.hidden) p.hidden = true; else delete p.hidden; saveProfiles(); logEvent(b.hidden ? 'profile_hide' : 'profile_show', { u: owner, by: me, ip, info: `/m/${p.slug}/` }); }
+        return { ok: true };
+      }
+      if (method === 'DELETE') { removeProfile(pm[1]); logEvent('profile_remove', { u: owner, by: me, ip, info: `/m/${p.slug}/` }); return { ok: true }; }
+    }
     // odwiedziny strony: dzień po dniu + źródła, kraje, podstrony, urządzenia i kliknięcia (pobranie APK, Google Play, aplikacja)
     if (path === '/admin/visits' && method === 'GET') {
       const n = [7, 30, 90, 365].includes(+q.get('days')) ? +q.get('days') : 30;
@@ -1460,6 +1680,7 @@ async function api(req, res, path) {
         if (u.role === 'admin' && !otherAdmins()) fail(400, 'Musi zostać przynajmniej jeden administrator.');
         db.users = db.users.filter((x) => x !== u); saveUsers(); killSessions(u.id);
         try { unlinkSync(fpath(stateFile(u.id))); } catch { /* brak danych */ }
+        removeProfile(u.id);
         for (const a of Object.values(db.activity)) { const i = a.indexOf(u.id); if (i >= 0) a.splice(i, 1); }
         saveActivity();
         logEvent('user_delete', { u, by: me, ip });
@@ -1535,6 +1756,9 @@ createServer(async (req, res) => {
       else { console.error(e); send(500, { error: 'Błąd serwera.' }); }
     }
     return;
+  }
+  if (url.pathname.startsWith('/m/')) {
+    try { return await servePublicProfile(req, res, url); } catch (e) { console.error(e); res.writeHead(500); return res.end(); }
   }
   const km = url.pathname.match(/^\/k\/([A-Za-z0-9_-]{8,40})\/?$/);
   if (km && (req.method === 'GET' || req.method === 'HEAD')) { res.writeHead(410, GONE_HEADERS); return res.end(GONE_PAGE); }

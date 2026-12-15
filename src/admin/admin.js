@@ -146,7 +146,7 @@ function loginView(root, msg = '') {
 
 // ===================== SZKIELET =====================
 const PAGES = [
-  ['pulpit', 'Pulpit'], ['strona', 'Strona www'], ['serwer', 'Serwer'], ['skrzynka', 'Skrzynka'], ['zgloszenia', 'Zgłoszenia'], ['bledy', 'Błędy aplikacji'], ['konta', 'Konta'], ['zaproszenia', 'Zaproszenia'], ['poczta', 'Wysyłka e-maili'], ['ustawienia', 'Ustawienia'], ['dziennik', 'Dziennik'],
+  ['pulpit', 'Pulpit'], ['strona', 'Strona www'], ['serwer', 'Serwer'], ['skrzynka', 'Skrzynka'], ['zgloszenia', 'Zgłoszenia'], ['bledy', 'Błędy aplikacji'], ['konta', 'Konta'], ['wizytowki', 'Wizytówki'], ['zaproszenia', 'Zaproszenia'], ['poczta', 'Wysyłka e-maili'], ['ustawienia', 'Ustawienia'], ['dziennik', 'Dziennik'],
 ];
 const counts = {};
 let mainEl = null, navEl = null;
@@ -459,6 +459,8 @@ const EV = {
   user_create: ['Konto dodane przez administratora', 'ok'], user_delete: ['Usunięcie konta', 'warn'], block: ['Blokada konta', 'bad'], unblock: ['Odblokowanie konta', 'ok'],
   user_edit: ['Zmiana konta', ''], verify_resend: ['Ponowny link potwierdzający', ''], sessions_kill: ['Wylogowanie urządzeń', 'warn'],
   feedback: ['Zgłoszenie uwagi', 'ok'], mailbox: ['Skrzynka kontaktowa', ''], mail_send: ['Wysłany e-mail', ''], email_verified: ['Potwierdzony e-mail', 'ok'],
+  profile_new: ['Nowa wizytówka', 'ok'], profile_edit: ['Zmiana wizytówki', ''], profile_delete: ['Wizytówka usunięta przez właściciela', ''],
+  profile_hide: ['Wizytówka ukryta', 'warn'], profile_show: ['Wizytówka znów widoczna', 'ok'], profile_remove: ['Wizytówka usunięta przez administratora', 'warn'],
 };
 function evRow(e, { showUser = true } = {}) {
   const [label, tone] = EV[e.type] || [e.type, ''];
@@ -1215,5 +1217,28 @@ async function bledy() {
   ];
 }
 
-const VIEWS = { pulpit, strona, serwer, skrzynka, zgloszenia, bledy, konta, zaproszenia, poczta, ustawienia, dziennik };
+// ===================== WIZYTÓWKI =====================
+// Publiczne strony montażystów (floorsio.pl/m/nazwa/). Administrator może je ukryć albo usunąć – np. po zgłoszeniu nadużycia.
+async function wizytowki() {
+  const { items } = await api('/admin/profiles');
+  const card = (x) => {
+    const url = `/m/${x.slug}/`;
+    return h('div', { class: `card fb${x.hidden ? ' done' : ''}` },
+      h('div', { class: 'row' }, x.logo && !x.hidden ? h('img', { src: `${url}${x.logo}`, alt: '', style: 'width:44px;height:44px;object-fit:contain;border-radius:8px;border:1px solid #ddd' }) : null,
+        h('div', {}, h('b', {}, x.name), h('div', { class: 'muted small' }, `konto: ${x.login} · ${x.phone || '—'} · ${x.email || '—'}`)),
+        h('span', { class: 'spacer' }), x.hidden ? h('span', { class: 'badge' }, 'ukryta') : h('span', { class: 'badge admin' }, 'widoczna')),
+      x.address ? h('div', { class: 'small' }, x.address) : null,
+      !x.hidden && x.photos.length ? h('div', { class: 'row', style: 'gap:6px;flex-wrap:wrap' }, x.photos.map((f) => h('img', { src: `${url}${f}`, alt: '', loading: 'lazy', style: 'width:92px;height:69px;object-fit:cover;border-radius:6px' }))) : null,
+      h('div', { class: 'muted small' }, `${x.photos.length} zdj. · zmieniona ${when(x.updated)} · `, x.hidden ? url : h('a', { href: url, target: '_blank', rel: 'noopener' }, url)),
+      h('div', { class: 'row end' },
+        h('button', { class: 'btn small', onclick: async () => { await api(`/admin/profiles/${x.uid}`, { method: 'PATCH', body: { hidden: !x.hidden } }).catch((e) => toast(e.message, true)); reload(); } }, x.hidden ? 'Pokaż' : 'Ukryj'),
+        h('button', { class: 'btn small danger', onclick: async () => { if (await confirmDlg('Usunąć wizytówkę?', `Strona ${url} i jej zdjęcia znikną z serwera. Właściciel może później utworzyć nową.`, 'Usuń', 'danger')) { await api(`/admin/profiles/${x.uid}`, { method: 'DELETE' }).catch((e) => toast(e.message, true)); reload(); } } }, 'Usuń')));
+  };
+  return [
+    head('Wizytówki', 'Publiczne strony montażystów pod floorsio.pl/m/… – tylko dane i zdjęcia, które sami opublikowali w aplikacji. Ukryta wizytówka nie jest widoczna dla nikogo poza tym panelem.'),
+    items.length ? h('div', { class: 'stack' }, items.map(card)) : h('div', { class: 'card empty' }, 'Nikt jeszcze nie opublikował wizytówki.'),
+  ];
+}
+
+const VIEWS = { pulpit, strona, serwer, skrzynka, zgloszenia, bledy, konta, wizytowki, zaproszenia, poczta, ustawienia, dziennik };
 render();

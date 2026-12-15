@@ -114,6 +114,7 @@ h3 { margin: 0 0 8px; font-size: calc(16px * var(--fs)); } h4 { margin: 14px 0 6
 .tool { flex: none; min-width: 66px; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 8px 8px 6px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: calc(13.5px * var(--fs)); font-weight: 600; color: var(--ink); cursor: pointer; }
 .tool:active { background: var(--bg); }
 .tool.accent { border-color: var(--acc); color: var(--acc-d); background: var(--acc-l); }
+.tool.off { border-style: dashed; color: var(--muted, #888); }
 .tools.wide .tool { flex: 1; min-width: 120px; padding: 14px; font-size: calc(15px * var(--fs)); }
 .hint { font-size: calc(13.5px * var(--fs)); color: var(--ink2); padding: 8px 4px 0; }
 
@@ -591,6 +592,14 @@ textarea { line-height: 1.35; }
 .logo-field { display: flex; gap: 12px; align-items: center; margin: 4px 0 8px; }
 .logo-prev { width: 84px; height: 84px; border-radius: 14px; border: 1px dashed var(--input-line); display: flex; align-items: center; justify-content: center; background: #fff; flex: none; overflow: hidden; padding: 6px; }
 .logo-prev img { max-width: 100%; max-height: 100%; object-fit: contain; }
+/* wizytówka w internecie */
+.prof-logo { width: 72px; height: 72px; object-fit: contain; border-radius: 12px; border: 1px solid var(--input-line); background: #fff; padding: 4px; margin: 4px 10px 4px 0; vertical-align: middle; }
+.prof-photos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.prof-ph { position: relative; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: var(--input-line); }
+.prof-ph img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.prof-ph .icon-btn { position: absolute; top: 4px; right: 4px; background: rgba(0,0,0,.55); color: #fff; width: 32px; height: 32px; min-width: 0; padding: 0; border-radius: 8px; }
+.prof-ph .icon-btn.left { right: auto; left: 4px; font-size: 20px; }
+.prof-add { aspect-ratio: 4 / 3; border: 2px dashed var(--input-line); border-radius: 10px; background: none; color: inherit; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font: inherit; font-size: 13px; cursor: pointer; }
 .logo-acts { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .logo-acts .btn-row { margin-top: 2px; }
 

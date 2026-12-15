@@ -17,6 +17,7 @@ import { projectDates } from './jobTab.js';
 import { autoArrange } from './apartment.js';
 import { backupOpts, backupToDrive, backupToDownloads, restoreBackup, backupDue, snoozeBackup, lastBackupText } from './backup.js';
 import { boot, accountCard, accountMenu, donateCard, adminPanel, pull, sync, syncDot, checkUpdate, currentUser, LOGO_SVG } from './account.js';
+import { profileCard } from './profile.js';
 import { haptic } from './bridge.js';
 import { feedbackSheet, feedbackFab, adminBell, refreshBell, maybeInstallHint } from './feedback.js';
 import { rangefinderSheet, ble } from './measure.js';
@@ -419,6 +420,7 @@ function settingsScreen(section) {
       field(t("E-mail"), textInput(c.email, (v) => { c.email = v; save(); }, '', 'email')),
       field(t("Adres"), textInput(c.address, (v) => { c.address = v; save(); })),
       field(t("Nr konta"), textInput(c.account, (v) => { c.account = v; save(); }))),
+    profileCard(),
   );
   const rates = h('div', { class: 'card', id: 'rates' }, h('h3', {}, t("Stawki robocizny (netto)")));
   for (const [k, r] of Object.entries(s.rates)) rates.append(field(t(r.name), numInput(r.price, (v) => { s.rates[k] = { ...r, price: v || 0 }; save(); }, { unit: t("zł/{0}", t(r.unit)), step: 0.5 })));

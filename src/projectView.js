@@ -13,9 +13,9 @@ import {
 } from './catalog.js';
 import { SKIRTINGS, roomSkirting, skirtingLabel, colorHex, WALL_COLORS, wallColorName, DOOR_DB, doorProducer, doorColors, doorHex, doorStyle } from './finishes.js';
 import { suggestLayout, effectiveRules } from './layout.js';
-import { roomLayout, invalidateLayout, roomMaterials, projectQuote, money, doorInfo, round2, patternName, alignMaster, lineName } from './materials.js';
+import { roomLayout, invalidateLayout, roomMaterials, projectQuote, money, doorInfo, round2, patternName, alignMaster, lineName, noSkirtWall, noSkirtLabel, thresholdText } from './materials.js';
 import {
-  setWallLength, splitWall, deleteVertex, normalizeRoom, applyTemplate, TEMPLATES, buildFromWalls, newOpening, wallLen, clampOpenings, moveRoomToOrigin,
+  setWallLength, splitWall, deleteVertex, normalizeRoom, applyTemplate, TEMPLATES, buildFromWalls, newOpening, wallLen, clampOpenings, moveRoomToOrigin, toggleNoSkirt,
 } from './roomops.js';
 import { area, fmt, uid, interiorAngle, isSelfIntersecting, bbox, centroid, pointInPolygon, dist } from './geom.js';
 import { swatch, lazySwatch } from './textures.js';
@@ -297,7 +297,7 @@ export function projectScreen(app, pid, initial = {}) {
         hideBanner();
         store.snapshot(room);
         room.pts = pts.map((p) => ({ x: p.x, y: p.y }));
-        room.openings = []; room.floor.startWall = 0;
+        room.openings = []; room.noSkirt = []; room.floor.startWall = 0;
         normalizeRoom(room);
         if (isSelfIntersecting(room.pts)) { store.undo(room); toast(t("Kształt przecina się sam ze sobą.")); }
         editor.fit(); changed(); toast(t("Kształt gotowy – popraw wymiary stukając w nie"));
@@ -341,9 +341,17 @@ export function projectScreen(app, pid, initial = {}) {
           btn(t("Długość"), 'pencil', () => editWallLength(sel.i), 'accent'),
           btn(t("Drzwi"), 'door', () => addOpening('door', sel.i, sel.t ?? 0.5)),
           btn(t("Okno"), 'window', () => addOpening('window', sel.i, sel.t ?? 0.5)),
+          btn(t("Okno balk."), 'window', () => addOpening('balcony', sel.i, sel.t ?? 0.5)),
           btn(t("Przejście"), 'plan', () => addOpening('passage', sel.i, sel.t ?? 0.5)),
           btn(t("Podziel"), 'plus', () => { store.snapshot(room); const v = splitWall(room, sel.i, sel.t ?? 0.5); editor.sel = { kind: 'vertex', i: v }; changed(); }),
-          btn(room.floor.startWall === sel.i ? t("Start ✓") : t("Start tu"), 'floor', () => { store.snapshot(room); room.floor.startWall = sel.i; changed(); toast(t("Układanie od ściany Ś{0}", sel.i + 1)); })));
+          btn(room.floor.startWall === sel.i ? t("Start ✓") : t("Start tu"), 'floor', () => { store.snapshot(room); room.floor.startWall = sel.i; changed(); toast(t("Układanie od ściany Ś{0}", sel.i + 1)); }),
+          btn(noSkirtWall(room, sel.i) ? t("Bez listwy") : t("Listwa ✓"), 'skirting', () => {
+            store.snapshot(room);
+            const off = toggleNoSkirt(room, sel.i);
+            changed('openings');
+            toast(off ? t("Ś{0}: bez listwy przypodłogowej", sel.i + 1) : t("Ś{0}: z listwą przypodłogową", sel.i + 1));
+          }, noSkirtWall(room, sel.i) ? 'off' : '')),
+        !room.mat.skirting ? h('div', { class: 'hint' }, t("Listwy są wyłączone dla całego pomieszczenia (Materiały).")) : null);
     } else if (sel.kind === 'vertex') {
       const ang = interiorAngle(room.pts, sel.i);
       planPanel.append(
@@ -361,7 +369,7 @@ export function projectScreen(app, pid, initial = {}) {
       const o = room.openings.find((x) => x.id === sel.id);
       if (!o) { editor.sel = null; return updatePlanPanel(); }
       const L = wallLen(room, o.wall);
-      const name = { door: t("Drzwi"), window: t("Okno"), passage: t("Przejście") }[o.type];
+      const name = o.balcony ? t("Okno balkonowe") : { door: t("Drzwi"), window: t("Okno"), passage: t("Przejście") }[o.type];
       planPanel.append(
         h('div', { class: 'ctx-title' }, t("{0} {1} cm · Ś{2} · {3} cm od narożnika / {4} cm od drugiego", name, o.width, o.wall + 1, fmt(o.at, 0), fmt(L - o.at - o.width, 0))),
         h('div', { class: 'tools' },
@@ -402,11 +410,14 @@ export function projectScreen(app, pid, initial = {}) {
     showBanner(t("Stuknij ścianę, na której ma być {0}.", type === 'door' ? t("drzwi") : type === 'window' ? t("okno") : t("przejście")), [[t("Anuluj"), () => { pendingAdd = null; hideBanner(); }]]);
   }
   function addOpening(type, wall, tv) {
+    const balcony = type === 'balcony';
+    if (balcony) type = 'window';
     const L = wallLen(room, wall);
-    const width = Math.min(L - 4, type === 'door' ? 90 : type === 'window' ? 120 : 90);
+    const width = Math.min(L - 4, type === 'door' ? 90 : balcony ? 90 : type === 'window' ? 120 : 90);
     if (width < 30) return toast(t("Ściana jest za krótka"));
     store.snapshot(room);
     const o = newOpening(type, wall, Math.max(0, Math.min(L - width, tv * L - width / 2)), width);
+    if (balcony) Object.assign(o, { balcony: true, sill: 0, height: 220 });
     o.at = Math.round(o.at);
     if (type === 'door') { o.install = true; o.wallMm = (room.wallThickness || 12) * 10; if (!room.openings.some((x) => x.type === 'door')) o.main = true; }
     room.openings.push(o);
@@ -535,7 +546,7 @@ export function projectScreen(app, pid, initial = {}) {
           const res = buildFromWalls(rows);
           if (res.pts.length < 3) { toast(t("Za mało ścian")); return false; }
           store.snapshot(room);
-          room.pts = res.pts; room.openings = []; room.floor.startWall = 0;
+          room.pts = res.pts; room.openings = []; room.noSkirt = []; room.floor.startWall = 0;
           normalizeRoom(room);
           if (isSelfIntersecting(room.pts)) { store.undo(room); toast(t("Ściany przecinają się – sprawdź skręty")); return false; }
           moveRoomToOrigin(room); editor.sel = null; editor.fit(); changed();
@@ -550,8 +561,13 @@ export function projectScreen(app, pid, initial = {}) {
     const body = h('div', { class: 'form' });
     const refresh = () => { clampOpenings(room); changed('openings'); editor && editor.redraw(); };
     body.append(
-      field(t("Rodzaj"), segmented([['door', t("Drzwi")], ['window', t("Okno")], ['passage', t("Przejście")]], o.type, (v) => {
-        const fresh = newOpening(v, o.wall, o.at, o.width); Object.assign(o, { ...fresh, id: o.id, at: o.at, width: o.width, type: v }); refresh(); s.close(); openingSheet(o);
+      field(t("Rodzaj"), segmented([['door', t("Drzwi")], ['window', t("Okno")], ['balcony', t("Okno balk.")], ['passage', t("Przejście")]], o.type === 'window' && o.balcony ? 'balcony' : o.type, (v) => {
+        const balcony = v === 'balcony', type = balcony ? 'window' : v;
+        const fresh = newOpening(type, o.wall, o.at, o.width);
+        for (const k of Object.keys(o)) if (!(k in fresh)) delete o[k]; // bez pól z poprzedniego rodzaju (np. dane drzwi)
+        Object.assign(o, { ...fresh, id: o.id, at: o.at, width: o.width, type });
+        if (balcony) Object.assign(o, { balcony: true, sill: 0, height: 220 });
+        refresh(); s.close(); openingSheet(o);
       })),
       h('div', { class: 'row2' },
         field(t("Szerokość otworu"), numInput(o.width, (v) => { o.width = Math.max(10, v || 10); refresh(); }, { unit: 'cm' })),
@@ -560,7 +576,8 @@ export function projectScreen(app, pid, initial = {}) {
         field(t("Od narożnika (początek Ś)"), numInput(Math.round(o.at), (v) => { o.at = v || 0; refresh(); }, { unit: 'cm' })),
         field(t("Od drugiego narożnika"), numInput(Math.round(L - o.at - o.width), (v) => { o.at = L - o.width - (v || 0); refresh(); }, { unit: 'cm' }))),
     );
-    if (o.type === 'window') body.append(field(t("Wysokość parapetu"), numInput(o.sill, (v) => { o.sill = v || 0; refresh(); }, { unit: 'cm' })));
+    if (o.type === 'window' && !o.balcony) body.append(field(t("Wysokość parapetu"), numInput(o.sill, (v) => { o.sill = v || 0; refresh(); }, { unit: 'cm' })));
+    if (o.type === 'window' && o.balcony) body.append(h('p', { class: 'muted small' }, t("Okno balkonowe sięga do podłogi – listwa przypodłogowa kończy się przy nim po obu stronach.")));
     if (o.type === 'door') {
       const handInfo = h('div', { class: 'callout' });
       const updHand = () => {
@@ -599,7 +616,7 @@ export function projectScreen(app, pid, initial = {}) {
         field(t("Uwagi"), textInput(o.note, (v) => { o.note = v; store.touch(project); }, t("np. próg, inny kolor ościeżnicy"))));
       updHand();
     }
-    const s = sheet(isNew ? t("Nowe: {0}", { door: t("drzwi"), window: t("okno"), passage: t("przejście") }[o.type]) : t("Otwór w ścianie"), body, {
+    const s = sheet(isNew ? t("Nowe: {0}", o.balcony ? t("okno balkonowe") : { door: t("drzwi"), window: t("okno"), passage: t("przejście") }[o.type]) : t("Otwór w ścianie"), body, {
       actions: [{ label: t("Usuń"), danger: true, onClick: () => { store.snapshot(room); room.openings = room.openings.filter((x) => x !== o); if (editor) editor.sel = null; changed(); } }, { label: t("Gotowe"), primary: true }],
     });
   }
@@ -1167,7 +1184,8 @@ export function projectScreen(app, pid, initial = {}) {
           }, null, t(x.model), `${x.h} mm · ${t(x.mat)}`))));
       }
       out.push(allRooms((r) => { Object.assign(r.mat, { skirting: m.skirting, skirtModel: m.skirtModel, skirtColor: m.skirtColor, skirtingLen: m.skirtingLen }); }, t("Listwy ustawione we wszystkich pomieszczeniach")),
-        h('p', { class: 'muted small' }, t("Wysokość i kolor listwy widać w 3D. Ilość sztuk i narożników liczy się w zakładce Materiały.")));
+        h('p', { class: 'muted small' }, t("Wysokość i kolor listwy widać w 3D. Ilość sztuk i narożników liczy się w zakładce Materiały.")),
+        h('p', { class: 'muted small' }, noSkirtLabel(room) ? t("Bez listwy: {0}. Zmienisz to na planie: stuknij ścianę → „Bez listwy”.", noSkirtLabel(room)) : t("Nie każda ściana potrzebuje listwy (np. zabudowa kuchenna): na planie stuknij ścianę → „Listwa ✓”, aby ją wyłączyć.")));
       return out;
     };
 
@@ -1276,11 +1294,11 @@ export function projectScreen(app, pid, initial = {}) {
       if (mt.underlay) L('underlay', 'layers', t("Podkład"), t("{0} op.", mt.underlay.rolls), t("{0} m² (op. {1} m²)", fmt(mt.underlay.m2), mt.underlay.roll));
       if (mt.foil) L('foil', 'foil', t("Folia PE 0,2 mm"), `${Math.ceil(mt.foil.m2)} m²`, t("zakład 20 cm + wywinięcie"));
       if (mt.skirting) {
-        L('skirting', 'skirting', t("Listwy przypodłogowe"), t("{0} szt.", mt.skirting.pieces), `${skirtingLabel(r)} · ${t("{0} mb, dł. {1} m", fmt(mt.skirtingM), mt.skirting.len)}`);
+        L('skirting', 'skirting', t("Listwy przypodłogowe"), t("{0} szt.", mt.skirting.pieces), `${skirtingLabel(r)} · ${t("{0} mb, dł. {1} m", fmt(mt.skirtingM), mt.skirting.len)}${noSkirtLabel(r) ? ` · ${t("bez listwy: {0}", noSkirtLabel(r))}` : ''}`);
         L('corners', 'corner', t("Narożniki wewn. / zewn."), `${mt.skirting.cornersIn} / ${mt.skirting.cornersOut}`);
         L('caps', 'clip', t("Zaślepki · łączniki · klipsy"), `${mt.skirting.endCaps} · ${mt.skirting.joints} · ${mt.skirting.clips}`);
       }
-      if (mt.thresholds?.length) L('thresholds', 'threshold', t("Listwy progowe"), t("{0} szt.", mt.thresholds.length), mt.thresholds.map((x) => t("{0} cm", x.len)).join(', '));
+      if (mt.thresholds?.length) L('thresholds', 'threshold', t("Listwy w drzwiach i przejściach"), t("{0} szt.", mt.thresholds.length), mt.thresholds.map((x) => `${thresholdText(x)}${x.other ? ` → ${x.other}` : ''}`).join(' · '));
       if (mt.leveling) L('leveling', 'bucket', t("Masa samopoziomująca"), plural(mt.leveling.bags, 'worek', 'worki', 'worków'), t("{0} kg przy {1} mm", fmt(mt.leveling.kg, 0), mt.leveling.mm));
       if (mt.primer) L('primer', 'bucket', t("Grunt"), t("{0} l", Math.ceil(mt.primer.l)));
       if (mt.glue) L('glue', 'glue', t("Klej"), t("{0} kg", mt.glue.kg));
@@ -1307,6 +1325,7 @@ export function projectScreen(app, pid, initial = {}) {
       if (r.heating) tips.push(t("Ogrzewanie podłogowe: sprawdź dopuszczenie produktu, opór cieplny podłogi z podkładem ≤ 0,15 m²K/W, protokół wygrzewania."));
       if (r.subfloor === 'anhydryt') tips.push(t("Anhydryt: wilgotność ≤ 0,5% CM (z ogrzewaniem ≤ 0,3%). Przeszlifować mleczko."));
       if (r.subfloor === 'beton') tips.push(t("Beton/wylewka: wilgotność ≤ 2,0% CM{0}.", r.heating ? t(" (z ogrzewaniem ≤ 1,8%)") : ''));
+      for (const x of mt.thresholds || []) if (x.tooHigh) tips.push(t("Drzwi do: {0} – różnica poziomów {1} mm. Zwykła listwa przejściowa tego nie wyrówna: podnieś niższą podłogę (masa, płyta) albo zastosuj próg najazdowy.", x.other, fmt(x.diff, 1)));
       const maxSide = Math.max(bbox(r.pts).w, bbox(r.pts).h) / 100;
       if (maxSide > 12) tips.push(t("Długość pola {0} m – sprawdź maks. długość bez dylatacji wg producenta (często 10–13 m).", fmt(maxSide, 1)));
       wrap.append(h('div', { class: 'card' },
@@ -1347,7 +1366,7 @@ export function projectScreen(app, pid, initial = {}) {
       L(`corners:${s.key}`, 'corner', t("Narożniki wewn. / zewn."), `${s.cornersIn} / ${s.cornersOut}`);
       L(`caps:${s.key}`, 'clip', t("Zaślepki · łączniki · klipsy"), `${s.endCaps} · ${s.joints} · ${s.clips}`);
     }
-    if (pm.thresholds.length) L('thresholds', 'threshold', t("Listwy progowe"), t("{0} szt.", pm.thresholds.reduce((a, x) => a + x.n, 0)), pm.thresholds.map((x) => `${x.n} × ${t("{0} cm", x.len)}`).join(', '));
+    if (pm.thresholds.length) L('thresholds', 'threshold', t("Listwy w drzwiach i przejściach"), t("{0} szt.", pm.thresholds.reduce((a, x) => a + x.n, 0)), pm.thresholds.map((x) => thresholdText(x)).join(' · '));
     if (pm.leveling) L('leveling', 'bucket', t("Masa samopoziomująca"), plural(pm.leveling.bags, 'worek', 'worki', 'worków'),
       t("{0} kg przy {1} mm", fmt(pm.leveling.kg, 0), pm.leveling.mm[0] === pm.leveling.mm[1] ? pm.leveling.mm[0] : pm.leveling.mm.join('–')));
     if (pm.primer) L('primer', 'bucket', t("Grunt"), t("{0} l", Math.ceil(pm.primer)));

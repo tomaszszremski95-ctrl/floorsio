@@ -33,7 +33,12 @@ export function projectMaterials(project) {
     }
     if (mt.underlay) { const u = unders.get(mt.underlay.roll) || { roll: mt.underlay.roll, m2: 0 }; u.m2 += mt.underlay.m2; unders.set(mt.underlay.roll, u); }
     if (mt.foil) out.foil += mt.foil.m2;
-    for (const x of mt.thresholds || []) thr.set(x.len, (thr.get(x.len) || 0) + 1);
+    for (const x of mt.thresholds || []) {
+      const kind = x.kind || 'end', key = `${kind}|${x.len}`;
+      const e = thr.get(key) || { kind, len: x.len, n: 0, maxDiff: 0 };
+      e.n++; e.maxDiff = Math.max(e.maxDiff, x.diff || 0);
+      thr.set(key, e);
+    }
     if (mt.leveling) { levelKg += mt.leveling.kg; levelMm.push(mt.leveling.mm); }
     if (mt.primer) out.primer += mt.primer.l;
     if (mt.glue) out.glue += mt.glue.kg;
@@ -42,7 +47,8 @@ export function projectMaterials(project) {
   out.floors = [...floors.values()];
   out.skirting = [...skirts.values()];
   out.underlay = [...unders.values()].map((u) => ({ ...u, rolls: Math.ceil(u.m2 / u.roll - 1e-9) }));
-  out.thresholds = [...thr.entries()].sort((a, b) => a[0] - b[0]).map(([len, n]) => ({ len, n }));
+  const order = { flat: 0, ramp: 1, end: 2 };
+  out.thresholds = [...thr.values()].sort((a, b) => order[a.kind] - order[b.kind] || a.len - b.len);
   if (levelKg) out.leveling = { kg: levelKg, bags: Math.ceil(levelKg / 25 - 1e-9), mm: [Math.min(...levelMm), Math.max(...levelMm)] };
   return out;
 }

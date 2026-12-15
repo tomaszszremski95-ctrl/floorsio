@@ -386,10 +386,12 @@ export class PlanEditor {
     drawObstacles(g, room, 1 / this.sc, { wallColor: COLORS.wall });
     if (this.showFurniture) this._furniture(g, room);
     this._walls(g, room);
+    this._noSkirt(g, room);
     this._openings(g, room);
     this._selection(g, room);
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     if (this.showDims) this._dims(g, room);
+    if (this.showDims) this._openingDims(g, room);
     this._obstacleDims(g, room);
     this._areaLabel(g, room);
   }
@@ -421,6 +423,71 @@ export class PlanEditor {
     g.fill('evenodd');
   }
 
+  /** Ściany bez listwy przypodłogowej: czerwona przerywana linia przy ścianie (od strony pokoju). */
+  _noSkirt(g, room) {
+    const list = room.noSkirt || [];
+    if (!list.length || (room.mat && !room.mat.skirting)) return;
+    const pts = room.pts, n = pts.length, lw = 1 / this.sc;
+    g.save();
+    g.strokeStyle = 'rgba(192,57,43,.85)'; g.lineWidth = 3 * lw; g.setLineDash([7 * lw, 5 * lw]);
+    for (const i of list) {
+      if (i >= n) continue;
+      const nin = inwardNormal(pts, i), a = add(pts[i], mul(nin, 4 * lw)), b = add(pts[(i + 1) % n], mul(nin, 4 * lw));
+      g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+    }
+    g.restore();
+  }
+
+  /**
+   * Wymiary od okien: na ścianie z oknem łańcuch wymiarów od narożnika do okna, szerokość okna i dalej do
+   * drugiego narożnika (z drzwiami na tej samej ścianie jako punktami podziału). Dla zaznaczonego otworu
+   * (także drzwi) – zawsze, na każdej ścianie.
+   */
+  _openingDims(g, room) {
+    const pts = room.pts, n = pts.length;
+    const selO = this.sel && this.sel.kind === 'opening' ? room.openings.find((x) => x.id === this.sel.id) : null;
+    const walls = new Set(room.openings.filter((o) => o.type === 'window').map((o) => o.wall % n));
+    if (selO) walls.add(selO.wall % n);
+    if (!walls.size) return;
+    const k = textScale();
+    g.save();
+    g.font = `700 ${Math.round(11.5 * k)}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    for (const i of walls) {
+      const a = pts[i], b = pts[(i + 1) % n], L = dist(a, b);
+      const d = norm(sub(b, a)), nin = inwardNormal(pts, i);
+      const ops = room.openings.filter((o) => o.wall % n === i).sort((p, q) => p.at - q.at);
+      const marks = [0];
+      for (const o of ops) marks.push(Math.max(0, o.at), Math.min(L, o.at + o.width));
+      marks.push(L);
+      const off = 20 / this.sc; // linia wymiarowa w pokoju, równolegle do ściany
+      const P = (x) => this.toScreen(add(add(a, mul(d, x)), mul(nin, off)));
+      const sa = P(0), sb = P(L);
+      g.strokeStyle = 'rgba(29,127,176,.75)'; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(sa.x, sa.y); g.lineTo(sb.x, sb.y); g.stroke();
+      for (const x of marks) {
+        const s = P(x), q = this.toScreen(add(add(a, mul(d, x)), mul(nin, off - 6 / this.sc)));
+        g.beginPath(); g.moveTo(s.x + (s.x - q.x), s.y + (s.y - q.y)); g.lineTo(q.x, q.y); g.stroke();
+      }
+      for (let j = 0; j + 1 < marks.length; j++) {
+        const x0 = marks[j], x1 = marks[j + 1], len = x1 - x0;
+        if (len < 0.5) continue;
+        const s0 = P(x0), s1 = P(x1);
+        const px = Math.hypot(s1.x - s0.x, s1.y - s0.y);
+        const txt = fmt(len, len % 1 ? 1 : 0);
+        const tw = g.measureText(txt).width + 8;
+        if (px < tw * 0.8) continue; // za mało miejsca na napis
+        const m = { x: (s0.x + s1.x) / 2, y: (s0.y + s1.y) / 2 };
+        const isOpen = j % 2 === 1; // co drugi odcinek to szerokość otworu
+        const r = Math.round(8.5 * k);
+        g.fillStyle = isOpen ? '#1d7fb0' : '#fff';
+        g.strokeStyle = '#1d7fb0';
+        g.beginPath(); g.roundRect ? g.roundRect(m.x - tw / 2, m.y - r, tw, r * 2, r) : g.rect(m.x - tw / 2, m.y - r, tw, r * 2); g.fill(); g.stroke();
+        g.fillStyle = isOpen ? '#fff' : '#1d7fb0'; g.fillText(txt, m.x, m.y + 0.5);
+      }
+    }
+    g.restore();
+  }
+
   _openingGeom(room, o) {
     const pts = room.pts, n = pts.length;
     const a = pts[o.wall % n], b = pts[(o.wall + 1) % n];
@@ -438,7 +505,7 @@ export class PlanEditor {
       // wycięcie w ścianie
       g.beginPath();
       g.moveTo(G.p0.x, G.p0.y); g.lineTo(G.p1.x, G.p1.y); g.lineTo(G.out1.x, G.out1.y); g.lineTo(G.out0.x, G.out0.y); g.closePath();
-      g.fillStyle = o.type === 'window' ? COLORS.openWin : COLORS.openDoor;
+      g.fillStyle = o.type === 'window' && !o.balcony ? COLORS.openWin : COLORS.openDoor;
       g.fill();
       g.lineWidth = 1.4 * lw; g.strokeStyle = COLORS.wall;
       g.beginPath(); g.moveTo(G.p0.x, G.p0.y); g.lineTo(G.out0.x, G.out0.y); g.moveTo(G.p1.x, G.p1.y); g.lineTo(G.out1.x, G.out1.y); g.stroke();

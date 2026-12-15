@@ -16,6 +16,16 @@ if (!/location \^~ \/k\//.test(src)) {
   if (!n) { console.error('brak bloku location ^~ /api/ – nie zmieniam'); process.exit(1); }
   done.push('/k/');
 }
+if (!/location \^~ \/m\//.test(src)) {
+  // wizytówki montażystów (/m/nazwa/) – strony generuje serwer Node
+  let n = 0;
+  src = src.replace(/^([ \t]*)location \^~ \/api\/ \{/gm, (m, ind) => {
+    n++;
+    return `${ind}# wizytówki montażystów (/m/...) -> serwer Node\n${ind}location ^~ /m/ { proxy_pass http://127.0.0.1:3077; proxy_set_header Host $host; proxy_set_header X-Real-IP $remote_addr; }\n${m}`;
+  });
+  if (!n) { console.error('brak bloku location ^~ /api/ – nie zmieniam'); process.exit(1); }
+  done.push('/m/');
+}
 if (!/^\s*access_log\s+off;/m.test(src)) {
   let n = 0;
   src = src.replace(/^([ \t]*)server_name monter\.vault3r\.pl;/gm, (m, ind) => { n++; return `${m}\n${ind}access_log off; # prywatność: bez zapisywania adresów IP`; });

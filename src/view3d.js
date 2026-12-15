@@ -14,6 +14,8 @@ import { decorById } from './catalog.js';
 
 const M = 0.01; // cm → m
 const rad = (d) => ((d || 0) * Math.PI) / 180;
+/** Wysokość parapetu okna (okno balkonowe sięga do podłogi). */
+const winSill = (o) => (o.balcony ? 0 : o.sill || 85);
 const MAX_LAMPS = 8;
 
 let aoTex = null, skyTex = {};
@@ -339,9 +341,9 @@ export class View3D {
       for (const o of ops) {
         const s = Math.max(0, o.at), e = Math.min(L, o.at + o.width);
         if (s - x > 0.1) parts.push([x, s, 0, room.height]);
-        const top = o.type === 'window' ? (o.sill || 85) + (o.height || 150) : (o.height || 205);
+        const top = o.type === 'window' ? winSill(o) + (o.height || 150) : (o.height || 205);
         if (room.height - top > 0.5) parts.push([s, e, top, room.height]);
-        if (o.type === 'window' && (o.sill || 85) > 0.5) parts.push([s, e, 0, o.sill || 85]);
+        if (o.type === 'window' && winSill(o) > 0.5) parts.push([s, e, 0, winSill(o)]);
         x = Math.max(x, e);
       }
       if (L + e1 - x > 0.1) parts.push([x, L + e1, 0, room.height]);
@@ -481,7 +483,7 @@ export class View3D {
     const B = (w, h, dd, mat) => { mat.userData.own = true; return new THREE.Mesh(new THREE.BoxGeometry(w * M, h * M, dd * M), mat); };
     const fw = 5;
     if (o.type === 'window') {
-      const sill = o.sill || 85, hh = o.height || 150;
+      const sill = winSill(o), hh = o.height || 150;
       place(B(o.width, fw, 7, frameMat), o.at + o.width / 2, sill + fw / 2, -t / 2);
       place(B(o.width, fw, 7, frameMat), o.at + o.width / 2, sill + hh - fw / 2, -t / 2);
       place(B(fw, hh, 7, frameMat), o.at + fw / 2, sill + hh / 2, -t / 2);
@@ -490,7 +492,7 @@ export class View3D {
       const glass = new THREE.MeshPhysicalMaterial({ color: '#cfe8f7', transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0, depthWrite: false });
       const gm = place(B(o.width - fw, hh - fw, 1, glass), o.at + o.width / 2, sill + hh / 2, -t / 2);
       gm.castShadow = false;
-      place(B(o.width + 10, 2.5, t * 0.5 + 6, new THREE.MeshStandardMaterial({ color: '#ecebe8', roughness: 0.4 })), o.at + o.width / 2, sill - 1.25, (6 - t * 0.5) / 2 + 0.01);
+      if (!o.balcony) place(B(o.width + 10, 2.5, t * 0.5 + 6, new THREE.MeshStandardMaterial({ color: '#ecebe8', roughness: 0.4 })), o.at + o.width / 2, sill - 1.25, (6 - t * 0.5) / 2 + 0.01);
     } else if (!skip) {
       const hh = o.height || 205;
       const col = o.frameColor || this.doorColor || '#f2efe8';

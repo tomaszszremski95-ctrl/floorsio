@@ -56,3 +56,17 @@ Zły login lub klucz odzyskiwania.
 Błędne dane klucza odzyskiwania.
 To konto ma weryfikację dwuetapową. Zaktualizuj aplikację albo zaloguj się w przeglądarce: floorsio.pl/app
 Zły klucz odzyskiwania.
+Adres wizytówki: 3–40 znaków – małe litery bez polskich znaków, cyfry i myślniki.
+Ten adres jest zarezerwowany – wybierz inny.
+Ten adres jest już zajęty – wybierz inny.
+Niepoprawny numer telefonu.
+Logo musi być plikiem JPG albo PNG.
+Zdjęcie musi być plikiem JPG.
+Za duży plik obrazka.
+Uszkodzony plik obrazka.
+Najwyżej 5 zdjęć.
+Nieznane zdjęcie – odśwież wizytówkę.
+Potwierdź adres e-mail, zanim opublikujesz wizytówkę.
+Za dużo zmian – spróbuj za godzinę.
+różnica {0} mm
+różnica do {0} mm

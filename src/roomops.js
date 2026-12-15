@@ -130,6 +130,38 @@ function reassignOpenings(room, centers) {
   clampOpenings(room);
 }
 
+// Ściany „bez listwy” (room.noSkirt) trzymamy jako numery ścian – przy dzieleniu, usuwaniu narożnika
+// i odwracaniu obiegu przenumerowujemy je tak, żeby oznaczenie zostało przy tej samej ścianie.
+function noSkirtAfterSplit(room, i) {
+  if (!Array.isArray(room.noSkirt) || !room.noSkirt.length) return;
+  const out = [];
+  for (const w of room.noSkirt) { if (w < i) out.push(w); else if (w === i) out.push(i, i + 1); else out.push(w + 1); }
+  room.noSkirt = out;
+}
+/** Usunięcie narożnika k (przy n narożnikach przed zmianą): ściany k-1 i k łączą się w jedną. */
+function noSkirtAfterRemove(room, k, n) {
+  if (!Array.isArray(room.noSkirt) || !room.noSkirt.length) return;
+  const n2 = n - 1, prev = (k - 1 + n) % n;
+  const merged = k === 0 ? n2 - 1 : k - 1;
+  const set = new Set(room.noSkirt), out = new Set();
+  for (const w of set) {
+    if (w === prev || w === k) continue;
+    out.add(w > k ? w - 1 : w);
+  }
+  if (set.has(prev) && set.has(k)) out.add(merged); // obie łączone ściany bez listwy → zostaje bez listwy
+  room.noSkirt = [...out].sort((a, b) => a - b);
+}
+function noSkirtAfterReverse(room, n) {
+  if (!Array.isArray(room.noSkirt) || !room.noSkirt.length) return;
+  room.noSkirt = room.noSkirt.map((w) => (n - 2 - w + n) % n).sort((a, b) => a - b);
+}
+export function toggleNoSkirt(room, i) {
+  const s = new Set(room.noSkirt || []);
+  if (s.has(i)) s.delete(i); else s.add(i);
+  room.noSkirt = [...s].sort((a, b) => a - b);
+  return s.has(i);
+}
+
 export function splitWall(room, i, tv = 0.5) {
   const centers = openingCenters(room);
   const n = room.pts.length;
@@ -138,6 +170,7 @@ export function splitWall(room, i, tv = 0.5) {
   room.pts.splice(i + 1, 0, p);
   // korekta indeksu ściany startowej
   if (room.floor.startWall > i) room.floor.startWall++;
+  noSkirtAfterSplit(room, i);
   reassignOpenings(room, centers);
   return i + 1;
 }
@@ -145,6 +178,7 @@ export function splitWall(room, i, tv = 0.5) {
 export function deleteVertex(room, j) {
   if (room.pts.length <= 3) return false;
   const centers = openingCenters(room);
+  noSkirtAfterRemove(room, j, room.pts.length);
   room.pts.splice(j, 1);
   if (room.floor.startWall >= room.pts.length) room.floor.startWall = 0;
   else if (room.floor.startWall >= j && room.floor.startWall > 0) room.floor.startWall--;
@@ -157,17 +191,18 @@ export function normalizeRoom(room) {
   const pts = room.pts;
   for (let i = pts.length - 1; i >= 0 && pts.length > 3; i--) {
     const j = (i + 1) % pts.length;
-    if (dist(pts[i], pts[j]) < 0.5) pts.splice(i, 1);
+    if (dist(pts[i], pts[j]) < 0.5) { noSkirtAfterRemove(room, i, pts.length); pts.splice(i, 1); }
   }
   // usuń wierzchołki współliniowe
   for (let i = pts.length - 1; i >= 0 && pts.length > 3; i--) {
     const p = pts[(i - 1 + pts.length) % pts.length], c = pts[i], q = pts[(i + 1) % pts.length];
     if (Math.abs(cross(sub(c, p), sub(q, c))) < 0.01 * dist(p, c) * dist(c, q) && dot(sub(c, p), sub(q, c)) > 0) {
-      if (!room.openings.some((o) => o.wall === i || o.wall === (i - 1 + pts.length) % pts.length)) pts.splice(i, 1);
+      if (!room.openings.some((o) => o.wall === i || o.wall === (i - 1 + pts.length) % pts.length)) { noSkirtAfterRemove(room, i, pts.length); pts.splice(i, 1); }
     }
   }
   if (signedArea(pts) < 0) {
     const centers = openingCenters(room);
+    noSkirtAfterReverse(room, pts.length);
     pts.reverse();
     reassignOpenings(room, centers);
   }
@@ -206,7 +241,7 @@ export const TEMPLATES = {
 export function applyTemplate(room, key, vals) {
   const tv = TEMPLATES[key];
   room.pts = tv.make(vals).map(([x, y]) => ({ x, y }));
-  room.openings = [];
+  room.openings = []; room.noSkirt = [];
   room.floor.startWall = 0;
   normalizeRoom(room);
 }

@@ -55,14 +55,45 @@ function openingLink(room, o) {
   return { other, continuous: !!cont, counted: l.a.r === room.id };
 }
 
-/** Odcinki ścian pod listwy (bez otworów drzwiowych/przejść). */
+/** Wysokość gotowej podłogi nad wylewką (mm): panel / deska / winyl + podkład (przy klejeniu bez podkładu). */
+export function floorBuildMm(room) {
+  const { product } = roomLayout(room);
+  const glued = !!(room.mat?.glue || product.glue);
+  const under = room.mat?.underlay && !glued ? (product.type === 'winyl' ? 1.5 : 2) : 0;
+  return (product.t || 8) + under;
+}
+/** Rodzaje listew w drzwiach i przejściach. */
+export const THRESHOLD_KINDS = {
+  flat: T("Listwa dylatacyjna (płaska)"),
+  ramp: T("Listwa przejściowa (wyrównująca)"),
+  end: T("Listwa progowa / końcowa"),
+};
+export const thresholdName = (x) => t(THRESHOLD_KINDS[x.kind] || THRESHOLD_KINDS.end);
+/** „Listwa przejściowa 93 cm (różnica 6 mm)” – pojedynczy próg albo pozycja zsumowana ({n, maxDiff}). */
+export function thresholdText(x) {
+  const diff = x.diff ?? x.maxDiff;
+  let s = `${x.n ? `${x.n} × ` : ''}${thresholdName(x)} ${t("{0} cm", x.len)}`;
+  if (x.kind === 'ramp' && diff) s += ` (${t(x.n > 1 ? "różnica do {0} mm" : "różnica {0} mm", fmt1(diff))})`;
+  return s;
+}
+const fmt1 = (v) => String(Math.round(v * 10) / 10).replace('.', ',');
+/** Ściany bez listwy, np. „Ś2, Ś5”. */
+export const noSkirtLabel = (room) => (room.noSkirt || []).filter((i) => i < room.pts.length).map((i) => `Ś${i + 1}`).join(', ');
+
+/** Otwór do samej podłogi (drzwi, przejście, okno balkonowe) – przerywa listwę. */
+export const floorOpening = (o) => o.type === 'door' || o.type === 'passage' || (o.type === 'window' && !!o.balcony);
+/** Ściana bez listwy przypodłogowej (np. zabudowa kuchenna, szafa wnękowa). */
+export const noSkirtWall = (room, i) => Array.isArray(room.noSkirt) && room.noSkirt.includes(i);
+
+/** Odcinki ścian pod listwy (bez otworów drzwiowych/przejść i ścian oznaczonych „bez listwy”). */
 export function skirtingSegments(room) {
   const pts = room.pts, n = pts.length;
   const segs = [];
   for (let i = 0; i < n; i++) {
+    if (noSkirtWall(room, i)) continue;
     const a = pts[i], b = pts[(i + 1) % n];
     const L = dist(a, b);
-    const cuts = (room.openings || []).filter((o) => o.wall === i && (o.type === 'door' || o.type === 'passage'))
+    const cuts = (room.openings || []).filter((o) => o.wall === i && floorOpening(o))
       .map((o) => [Math.max(0, o.at), Math.min(L, o.at + o.width)]).sort((p, q) => p[0] - q[0]);
     let x = 0;
     for (const [s, e] of cuts) { if (s - x > 1) segs.push({ wall: i, from: x, to: s, len: s - x }); x = Math.max(x, e); }
@@ -106,10 +137,17 @@ export function roomMaterials(room) {
       joints += Math.max(0, parts - 1);
     }
     const n = room.pts.length;
-    let cIn = 0, cOut = 0;
-    for (let i = 0; i < n; i++) { const a = interiorAngle(room.pts, i); if (a < 179) cIn++; else if (a > 181) cOut++; }
+    let cIn = 0, cOut = 0, openEnds = 0;
+    for (let i = 0; i < n; i++) {
+      // narożnik i łączy ścianę i-1 ze ścianą i – liczymy go tylko, gdy obie mają listwę
+      const prevNo = noSkirtWall(room, (i - 1 + n) % n), curNo = noSkirtWall(room, i);
+      if (prevNo || curNo) { if (prevNo !== curNo) openEnds++; continue; }
+      const a = interiorAngle(room.pts, i); if (a < 179) cIn++; else if (a > 181) cOut++;
+    }
     cOut += obsSk.corners;
-    out.skirting = { pieces, len: Lsk, joints, cornersIn: cIn, cornersOut: cOut, endCaps: doors.length * 2, clips: Math.ceil(skLen / 0.5) + segs.length };
+    // zaślepki: przy drzwiach/przejściach/oknach balkonowych po dwie + tam, gdzie listwa kończy się na ścianie bez listwy
+    const cutDoors = (room.openings || []).filter((o) => floorOpening(o) && !noSkirtWall(room, o.wall)).length;
+    out.skirting = { pieces, len: Lsk, joints, cornersIn: cIn, cornersOut: cOut, endCaps: cutDoors * 2 + openEnds, clips: Math.ceil(skLen / 0.5) + segs.length };
   }
   if (mat.underlay) {
     const need = m2 * 1.05;
@@ -124,7 +162,12 @@ export function roomMaterials(room) {
       const lk = openingLink(room, d);
       if (lk && lk.continuous) { out.continuousDoors++; continue; } // podłoga przechodzi bez progu
       if (lk && !lk.counted) continue; // próg policzony w sąsiednim pomieszczeniu
-      out.thresholds.push({ width: d.width, len: d.width <= 90 ? 93 : 186 });
+      const len = d.width <= 90 ? 93 : 186;
+      // drzwi do miejsca spoza wyceny (łazienka z płytkami, klatka schodowa) – nie znamy drugiej posadzki
+      if (!lk) { out.thresholds.push({ width: d.width, len, kind: 'end' }); continue; }
+      // dwa pomieszczenia z wyceny: porównujemy wysokości gotowych podłóg
+      const diff = Math.round(Math.abs(floorBuildMm(room) - floorBuildMm(lk.other)) * 10) / 10;
+      out.thresholds.push({ width: d.width, len, kind: diff <= 2 ? 'flat' : 'ramp', diff, other: lk.other.name, tooHigh: diff > 12 });
     }
   }
   if (mat.leveling) {

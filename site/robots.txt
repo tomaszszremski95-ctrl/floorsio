@@ -5,3 +5,4 @@ Disallow: /api/
 Disallow: /apk/
 
 Sitemap: https://floorsio.pl/sitemap.xml
+Sitemap: https://floorsio.pl/m/sitemap.xml
