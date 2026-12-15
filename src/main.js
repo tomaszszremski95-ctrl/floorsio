@@ -16,7 +16,7 @@ import { scheduleView, nextEvent, ymd } from './schedule.js';
 import { projectDates } from './jobTab.js';
 import { autoArrange } from './apartment.js';
 import { backupOpts, backupToDrive, backupToDownloads, restoreBackup, backupDue, snoozeBackup, lastBackupText } from './backup.js';
-import { boot, accountCard, accountMenu, donateCard, adminPanel, pull, sync, syncDot, checkUpdate, currentUser, LOGO_SVG } from './account.js';
+import { boot, accountCard, accountMenu, donateCard, adminPanel, pull, sync, syncDot, checkUpdate, currentUser, LOGO_SVG, guestBanner } from './account.js';
 import { profileCard } from './profile.js';
 import { haptic } from './bridge.js';
 import { feedbackSheet, feedbackFab, adminBell, refreshBell, maybeInstallHint } from './feedback.js';
@@ -154,6 +154,8 @@ function homeScreen() {
       sched.append(scheduleView(app).el);
       return;
     }
+    const gb = guestBanner();
+    if (gb) nextCard.append(gb);
     const nx = has ? nextEvent() : null;
     if (nx) {
       const when = nx.day === ymd(new Date()) ? t("dziś") : new Date(`${nx.day}T00:00`).toLocaleDateString(LOC(), { weekday: 'long', day: 'numeric', month: 'long' });

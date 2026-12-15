@@ -207,6 +207,110 @@ async function resendVerify() {
   catch (e) { toast(e.message, 4000); }
 }
 
+// ===================== BEZ KONTA (APK, 7 dni) =====================
+// Na telefonie można zacząć bez rejestracji: zlecenia zapisują się tylko w telefonie, bez synchronizacji.
+// Po 7 dniach aplikacja prosi o darmowe konto (albo logowanie) – zlecenia z telefonu przechodzą wtedy na konto.
+// Czas liczymy od pierwszego uruchomienia; cofnięcie zegara w telefonie go nie wydłuża (pamiętamy najpóźniejszą chwilę).
+const GUEST = 'floorio-guest'; // { start, seen, done } – done: konto już założone/zalogowane, tryb bez konta zamknięty
+const GUEST_DATA = `${LEGACY_KEY}:guest`;
+const GUEST_DAYS = 7;
+const AUTH_MODE = 'floorio-auth-mode'; // sessionStorage: z aplikacji bez konta do ekranu logowania ('login' | 'register')
+const guestAllowed = () => IS_APK || localStorage.getItem('floorio-guest-test') === '1';
+let guestOn = false;
+let justRegistered = false;
+export const isGuest = () => guestOn;
+const guestRec = () => readLS(GUEST);
+/** Pełne dni, które zostały bez konta (0 = czas minął). */
+export function guestDaysLeft() {
+  const g = guestRec();
+  if (!g?.start) return GUEST_DAYS;
+  const now = Math.max(Date.now(), +g.seen || 0);
+  return Math.max(0, Math.ceil((+g.start + GUEST_DAYS * 864e5 - now) / 864e5));
+}
+const guestCount = () => { const d = readLS(GUEST_DATA); return d?.projects?.length || 0; };
+function startGuest() {
+  const now = Date.now();
+  const g = guestRec() || { start: now };
+  g.seen = Math.max(+g.seen || 0, now);
+  localStorage.setItem(GUEST, JSON.stringify(g));
+  localStorage.setItem('floorio-app', '1');
+  guestOn = true;
+  store.open(GUEST_DATA);
+  store.onSaved = null;
+  sync.status = 'guest'; notify();
+  // aplikacja otwarta przez noc: po powrocie sprawdzamy, czy czas nie minął
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    const x = guestRec(); if (x) { x.seen = Math.max(+x.seen || 0, Date.now()); localStorage.setItem(GUEST, JSON.stringify(x)); }
+    if (guestDaysLeft() <= 0) { store.save(true); location.reload(); }
+  });
+  return null;
+}
+/** Z aplikacji bez konta: ekran rejestracji / logowania (dane zostają w telefonie i przechodzą na konto). */
+export function guestAuth(mode = 'register') {
+  store.save(true);
+  try { sessionStorage.setItem(AUTH_MODE, mode); } catch { /* brak */ }
+  location.reload();
+}
+/** Po zalogowaniu: zlecenia zapisane bez konta przechodzą na konto. Wywołane po pobraniu danych konta z serwera. */
+function adoptGuest() {
+  const g = guestRec();
+  if (g && !g.done) localStorage.setItem(GUEST, JSON.stringify({ ...g, done: true }));
+  const raw = localStorage.getItem(GUEST_DATA);
+  if (!raw) return;
+  let old; try { old = normalizeState(JSON.parse(raw)); } catch { localStorage.removeItem(GUEST_DATA); return; }
+  const n = old.projects.length;
+  const c = store.state.settings?.company || {};
+  // ustawienia (dane firmy, stawki) z telefonu – przy nowym koncie albo gdy konto ich jeszcze nie ma
+  const takeSettings = justRegistered || (!store.state.projects.length && !c.name && !c.phone);
+  const merged = mergeStates(store.state, old);
+  if (takeSettings) merged.settings = old.settings;
+  store.state = normalizeState(merged);
+  store.save(true); // zapis pod kontem + wysyłka na serwer
+  store.emit('merged');
+  localStorage.removeItem(GUEST_DATA);
+  if (n) setTimeout(() => toast(t("Zlecenia z telefonu są już na Twoim koncie: {0}", n), 3500), 900);
+}
+/** Okno „Pracujesz bez konta” (kropka zapisu, menu konta, wizytówka). */
+export function guestSheet(app) {
+  const left = guestDaysLeft();
+  const s = sheet(t("Pracujesz bez konta"), h('div', { class: 'form account-menu' },
+    h('p', {}, t("Zlecenia są zapisane tylko w tym telefonie.")),
+    h('p', { class: 'small' }, t("Załóż darmowe konto – wszystko, co masz, zostanie, a zlecenia zapiszą się też zaszyfrowane na serwerze. Po zgubieniu telefonu nie przepadną, a otworzysz je też na komputerze.")),
+    h('p', { class: `small ${left <= 2 ? 'warn' : 'muted'}` }, t("Dni bez konta do końca: {0}. Potem aplikacja poprosi o założenie konta.", left)),
+    h('button', { class: 'btn block primary', onclick: () => { s.close(); guestAuth('register'); } }, ...icLabel('user', t("Załóż darmowe konto"))),
+    h('button', { class: 'btn block', onclick: () => { s.close(); guestAuth('login'); } }, t("Mam konto – zaloguj się")),
+    app ? h('button', { class: 'btn block', onclick: () => { s.close(); app.openSettings(); } }, ...icLabel('gear', t("Ustawienia"))) : null,
+    app ? h('button', { class: 'btn block', onclick: () => { s.close(); app.feedback('menu konta'); } }, ...icLabel('chat', t("Zgłoś uwagę lub błąd"))) : null));
+  return s;
+}
+/** Dyskretny pasek na ekranie głównym (null, gdy jest konto). */
+export function guestBanner() {
+  if (!guestOn) return null;
+  const left = guestDaysLeft();
+  const urgent = left <= 2;
+  return h('button', { class: `guest-strip ${urgent ? 'urgent' : ''}`, type: 'button', onclick: () => guestSheet() },
+    icon('cloud'),
+    h('span', {}, urgent ? t("Dni bez konta do końca: {0}. Załóż darmowe konto – nic nie stracisz.", left)
+      : t("Bez konta · zlecenia tylko w telefonie. Załóż darmowe konto, żeby nic nie stracić.")),
+    h('b', {}, t("Załóż konto")));
+}
+/** Karta w Ustawieniach zamiast „Konto”. */
+function guestCard() {
+  const left = guestDaysLeft();
+  return h('div', { class: 'card account-card', id: 'account' },
+    h('h3', {}, t("Konto")),
+    h('p', { class: 'small' }, t("Pracujesz bez konta – zlecenia są zapisane tylko w tym telefonie. Załóż darmowe konto: wszystko, co już masz, przejdzie na nie.")),
+    h('p', { class: `small ${left <= 2 ? 'warn' : 'muted'}` }, t("Dni bez konta do końca: {0}. Potem aplikacja poprosi o założenie konta.", left)),
+    h('div', { class: 'btn-row' },
+      h('button', { class: 'btn small primary', onclick: () => guestAuth('register') }, ...icLabel('user', t("Załóż darmowe konto"))),
+      h('button', { class: 'btn small', onclick: () => guestAuth('login') }, t("Mam konto – zaloguj się")),
+      IS_APK ? h('button', { class: 'btn small', onclick: () => checkUpdate(true) }, t("Sprawdź aktualizacje")) : null),
+    h('div', { class: 'legal-row small' },
+      h('a', { href: legalUrl('regulamin.html'), target: '_blank', rel: 'noopener' }, t("Regulamin")),
+      h('a', { href: legalUrl('prywatnosc.html'), target: '_blank', rel: 'noopener' }, t("Polityka prywatności"))));
+}
+
 // ===================== START APLIKACJI =====================
 /** Czeka na zalogowanie i otwiera dane konta. Zwraca użytkownika. */
 const inviteToken = () => (location.hash.match(/zaproszenie=([A-Za-z0-9_-]{10,100})/) || [])[1] || null;
@@ -232,8 +336,17 @@ async function endEphemeral() {
 export async function boot(root) {
   sessionStorage.removeItem('monter-admin-view'); // dawny podgląd cudzego konta – już nie istnieje
   if (ephemeralEnded) { ephemeralEnded = false; await endEphemeral().catch(() => {}); }
-  if (!sess?.token) await loginScreen(root);
-  else if (!encKey()) await loginScreen(root, { relogin: sess.user?.login || '' }); // aktualizacja: potrzebne hasło, żeby utworzyć klucz
+  if (!sess?.token) {
+    let mode = null; try { mode = sessionStorage.getItem(AUTH_MODE); sessionStorage.removeItem(AUTH_MODE); } catch { /* brak */ }
+    const g = guestRec();
+    if (guestAllowed() && !g?.done) {
+      const left = g ? guestDaysLeft() : GUEST_DAYS;
+      if (g && left > 0 && !mode) return startGuest();
+      // pierwsze uruchomienie: „Zacznij bez konta”; z aplikacji: powrót bez konta; po 7 dniach: tylko konto
+      const r = await loginScreen(root, { guest: !g ? 'new' : left > 0 ? 'back' : 'expired', mode });
+      if (r === 'guest') return startGuest();
+    } else await loginScreen(root, { mode });
+  } else if (!encKey()) await loginScreen(root, { relogin: sess.user?.login || '' }); // aktualizacja: potrzebne hasło, żeby utworzyć klucz
   else if (inviteToken()) { clearHash(); setTimeout(() => toast(t("Ten link z zaproszeniem jest dla nowej osoby – Ty już masz konto."), 4000), 800); }
   if (sess.user?.pending) await verifyScreen(root);
   // w przeglądarce: prośba o trwałe miejsce, żeby zdjęcia i zlecenia nie znikały przy porządkach przeglądarki
@@ -243,6 +356,7 @@ export async function boot(root) {
   await adoptLegacy();
   store.onSaved = markDirty;
   await Promise.race([pull(), new Promise((r) => setTimeout(r, 6000))]);
+  adoptGuest(); // zlecenia zapisane wcześniej bez konta → na konto
   // sprawdzenie konta w tle (np. zablokowane / zmienione uprawnienia)
   api('/me').then((r) => { sess.user = r.user; saveSess(); }).catch((e) => { if (e.status === 401) { sync.status = 'auth'; notify(); } });
   return sess.user;
@@ -283,15 +397,16 @@ export async function logout(all = false) {
 export const LOGO_PATH = 'M33,44 L53.2,30.53 L53.2,38.53 L33,52 Z M54.8,30.53 L75,44 L75,52 L54.8,38.53 Z M33,56 L53.2,42.53 L53.2,50.53 L33,64 Z M54.8,42.53 L75,56 L75,64 L54.8,50.53 Z M33,68 L53.2,54.53 L53.2,62.53 L33,76 Z M54.8,54.53 L75,68 L75,76 L54.8,62.53 Z';
 export const LOGO_SVG = `<svg viewBox="0 0 108 108" aria-hidden="true"><rect width="108" height="108" rx="26" fill="#e0742b"/><path fill="#fff" d="${LOGO_PATH}"/></svg>`;
 
-function loginScreen(root, { relogin = null } = {}) {
+function loginScreen(root, { relogin = null, guest = null, mode: startMode = null } = {}) {
   return new Promise((done) => {
     const el = h('div', { class: 'auth-screen' }, h('div', { class: 'auth-bg', 'aria-hidden': 'true' }));
     const box = h('div', { class: 'auth-box' });
     el.append(box);
     root.append(el);
     document.getElementById('splash')?.remove();
-    let mode = 'login';
+    let mode = startMode === 'register' || (guest === 'expired' && startMode !== 'login') ? 'register' : 'login';
     let status = null;
+    const leave = (v) => { el.classList.add('leaving'); setTimeout(() => el.remove(), 260); done(v); };
     let busy = false;
     let pending2fa = null; // { body: { login, auth }, key, recovery, useRec } – po dobrym haśle, przed kodem 2FA
     // www: „Zapamiętaj mnie na 30 dni” (domyślnie jak ostatnio w tej przeglądarce); w APK zawsze pamiętamy
@@ -314,6 +429,7 @@ function loginScreen(root, { relogin = null } = {}) {
       const inv = invite && invite !== 'loading' && !needsAdmin ? invite : null;
       const canReg = needsAdmin || status?.registrationOpen || !!inv;
       if (needsAdmin || inv) mode = 'register';
+      else if (status && !canReg && mode === 'register') mode = 'login';
       if (relogin != null && mode !== '2fa') mode = 'login';
       const head = h('div', { class: 'auth-head' }, h('div', { class: 'auth-logo', html: LOGO_SVG }), h('h1', {}, APP_NAME), h('p', {}, t("Pomiary · ułożenie podłogi · wyceny · zlecenia")));
       const tabs = canReg && !needsAdmin && !inv && relogin == null && mode !== 'recover' && mode !== '2fa' ? h('div', { class: 'segmented auth-tabs' },
@@ -391,14 +507,23 @@ function loginScreen(root, { relogin = null } = {}) {
           submit('/register', { login: login.value, password: pw.inp.value, name: name.value, email: email.value.trim() || undefined, lang: curLang(), setupCode: code?.value, invite: inv ? invTok : undefined }, form);
         };
       }
-      box.append(h('div', { class: 'auth-card' }, head, tabs, form,
+      const nGuest = guest ? guestCount() : 0;
+      const guestTop = guest === 'new' && !invTok && (mode === 'login' || mode === 'register') ? h('div', { class: 'auth-guest' },
+        h('button', { type: 'button', class: 'btn primary block', onclick: () => leave('guest') }, t("Zacznij bez konta")),
+        h('p', { class: 'muted small center' }, t("Przez 7 dni bez rejestracji – zlecenia zapisują się w telefonie. Potem załóż darmowe konto, a wszystko przejdzie na nie.")),
+        h('div', { class: 'auth-or' }, h('span', {}, t("albo"))))
+        : guest === 'expired' ? h('div', { class: 'callout small' }, h('b', {}, t("Minęło 7 dni bez konta. ")), t("Załóż darmowe konto albo zaloguj się, żeby dalej korzystać z aplikacji."), ' ',
+          nGuest ? t("Zlecenia z tego telefonu ({0}) przejdą na konto – nic nie stracisz.", nGuest) : null)
+        : guest === 'back' && nGuest ? h('div', { class: 'callout small' }, t("Zlecenia z tego telefonu ({0}) przejdą na konto – nic nie stracisz.", nGuest)) : null;
+      const guestBack = guest === 'back' && mode !== '2fa' ? h('button', { type: 'button', class: 'link-btn auth-forgot', onclick: () => leave('guest') }, t("← Wróć do aplikacji bez konta")) : null;
+      box.append(h('div', { class: 'auth-card' }, head, guestTop, tabs, form, guestBack,
         status === null ? h('p', { class: 'muted small center' }, t("Łączenie z serwerem…")) : null,
         status === false ? h('p', { class: 'warn small center' }, t("Brak połączenia z serwerem. Pierwsze logowanie wymaga internetu – potem aplikacja działa też offline.")) : null,
         status && !canReg ? h('p', { class: 'muted small center' }, IS_APK ? t("Konto zakłada administrator. Masz link z zaproszeniem? Otwórz go w przeglądarce telefonu, a potem zaloguj się tutaj.") : t("Konto zakłada administrator albo wysyła Ci link z zaproszeniem.")) : null,
         h('p', { class: 'muted small center' }, t("Zlecenia są szyfrowane w telefonie – serwer ich nie widzi. Zapamiętaj hasło: bez niego dane z serwera są nie do odczytania."))),
       IS_APK ? null : h('a', { class: 'auth-apk', href: '/apk/', onclick: (e) => { e.preventDefault(); downloadApkLink(); } }, ...icLabel('download', t("Aplikacja na Androida"))),
       IS_APK ? null : h('a', { class: 'auth-home', href: '/' }, t("← Strona główna")));
-      if (mode !== '2fa') setTimeout(() => login.focus(), 50);
+      if (mode !== '2fa' && guest !== 'new') setTimeout(() => login.focus(), 50);
     };
     const submit = async (path, { password, ...body }, form) => {
       // zapamiętane urządzenie: serwer nie zapyta o kod 2FA (hasło i tak sprawdza)
@@ -440,6 +565,7 @@ function loginScreen(root, { relogin = null } = {}) {
         if (body.recAuth) setTimeout(() => toast(t("Weryfikacja dwuetapowa wyłączona. Włącz ją ponownie na nowym telefonie: Ustawienia → Konto."), 6000), 800);
         else if (body.otp && r.user.twofa && r.user.backupLeft <= 2) setTimeout(() => toast(t("Zostało kodów zapasowych: {0}. Utwórz nowe w Ustawieniach → Konto.", r.user.backupLeft), 6000), 800);
         if (path === '/register') {
+          justRegistered = true;
           if (!r.user.pending) toast(r.user.role === 'admin' ? t("Konto administratora założone") : t("Konto założone – witaj!"));
           // od razu klucz odzyskiwania – jedyny ratunek, gdy hasło wyleci z głowy
           createRecovery(auth, key).then((codeTxt) => setTimeout(() => showRecoveryCode(codeTxt, true), 700)).catch(() => {});
@@ -540,6 +666,7 @@ async function verifyScreen(root) {
 // ===================== KARTA KONTA (Ustawienia) =====================
 const fmtDT = (s) => (s ? new Date(s).toLocaleString(LOC(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 export function syncText() {
+  if (guestOn) return t("● Bez konta – zlecenia są tylko w tym telefonie");
   if (sync.status === 'sending') return t("⟳ Wysyłanie zmian…");
   if (sync.status === 'offline') return sync.dirty ? t("● Brak internetu – zmiany są w telefonie, wyślą się później") : t("● Brak internetu – pracujesz na danych z telefonu");
   if (sync.status === 'auth') return t("⚠ Sesja wygasła – wyloguj się i zaloguj ponownie");
@@ -550,7 +677,7 @@ export function syncText() {
 }
 /** Kropka stanu synchronizacji (nagłówek): zielona – zapisane, pomarańczowa – czeka/wysyła, szara – offline, czerwona – błąd. */
 export function syncDot() {
-  const el = h('button', { class: 'sync-dot', type: 'button', 'aria-label': t("Stan zapisu na koncie"), onclick: (e) => { e.stopPropagation(); toast(syncText(), 3200); if (sync.dirty && navigator.onLine) push(); } }, h('i'));
+  const el = h('button', { class: 'sync-dot', type: 'button', 'aria-label': t("Stan zapisu na koncie"), onclick: (e) => { e.stopPropagation(); if (guestOn) { guestSheet(); return; } toast(syncText(), 3200); if (sync.dirty && navigator.onLine) push(); } }, h('i'));
   updDot(el);
   // słaba referencja – kropka z zamkniętego ekranu nie trzyma się w pamięci
   const ref = new WeakRef(el);
@@ -558,7 +685,7 @@ export function syncDot() {
   return el;
 }
 function updDot(el) {
-  el.dataset.st = sync.status === 'sending' ? 'busy' : sync.status === 'offline' ? 'off' : sync.status === 'auth' || sync.status === 'error' ? 'err' : sync.status === 'verify' || sync.dirty ? 'wait' : 'ok';
+  el.dataset.st = guestOn ? 'off' : sync.status === 'sending' ? 'busy' : sync.status === 'offline' ? 'off' : sync.status === 'auth' || sync.status === 'error' ? 'err' : sync.status === 'verify' || sync.dirty ? 'wait' : 'ok';
   el.title = syncText();
 }
 
@@ -607,6 +734,7 @@ export async function downloadApkLink() {
 }
 
 export function accountCard(app) {
+  if (guestOn) return guestCard();
   const u = currentUser();
   const st = h('div', { class: 'muted small sync-line' }, syncText());
   const off = onSync(() => { st.textContent = syncText(); if (!st.isConnected) off(); });
@@ -678,6 +806,7 @@ export function donateCard() {
 
 /** Menu konta z ekranu głównego: kto jest zalogowany, wylogowanie, ustawienia konta. */
 export function accountMenu(app) {
+  if (guestOn) return guestSheet(app);
   const u = currentUser();
   const s = sheet(u.name || u.login, h('div', { class: 'form account-menu' },
     h('div', { class: 'muted small' }, t("login: {0}{1}", u.login, u.role === 'admin' ? t(" · administrator") : '')),

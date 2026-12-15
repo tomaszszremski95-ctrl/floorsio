@@ -848,3 +848,14 @@ input.mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; le
 .bell-row { display: flex !important; align-items: center; gap: 12px; text-align: left; }
 .bell-row .bell-l { flex: 1; display: grid; }
 .bell-row .bell-c { min-width: 24px; padding: 2px 8px; border-radius: 99px; background: var(--bad); color: #fff; font-weight: 800; font-size: 13px; text-align: center; }
+
+/* tryb bez konta (APK, 7 dni) */
+.guest-strip { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; border: 1px dashed var(--line, rgba(128,128,128,.35)); border-radius: var(--r); padding: 8px 12px; margin-bottom: 10px; color: var(--ink2); font: inherit; font-size: calc(13px * var(--fs)); cursor: pointer; }
+.guest-strip .ic { width: 18px; height: 18px; flex: none; opacity: .7; }
+.guest-strip span { flex: 1; min-width: 0; }
+.guest-strip b { color: var(--acc-d); white-space: nowrap; font-weight: 600; }
+.guest-strip.urgent { border-style: solid; border-color: var(--acc); background: var(--acc-l); color: var(--ink); }
+.auth-guest { margin: 4px 0 6px; }
+.auth-guest p { margin: 8px 0 0; }
+.auth-or { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; color: var(--ink2); font-size: calc(13px * var(--fs)); }
+.auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: var(--line, rgba(128,128,128,.3)); }

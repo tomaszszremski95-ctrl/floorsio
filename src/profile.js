@@ -4,7 +4,7 @@
 // Zlecenia i dane klientów zostają zaszyfrowane jak dotąd; wizytówkę można w każdej chwili usunąć.
 import { h, icon, sheet, toast, confirmDlg, field, textInput, toggle } from './ui.js';
 import { store } from './store.js';
-import { api, currentUser, SITE } from './account.js';
+import { api, currentUser, SITE, isGuest, guestAuth } from './account.js';
 import { shareText, openExternal } from './bridge.js';
 import { t, curLang } from './i18n.js';
 
@@ -63,7 +63,8 @@ export function profileCard() {
   const draw = (p) => {
     card.replaceChildren(h('h3', {}, t("Wizytówka w internecie")));
     if (!currentUser()) {
-      card.append(h('p', { class: 'muted small' }, t("Darmowa strona Twojej firmy pod adresem floorsio.pl/m/… – dane kontaktowe, logo i do 5 zdjęć realizacji. Zaloguj się, żeby ją utworzyć.")));
+      card.append(h('p', { class: 'muted small' }, t("Darmowa strona Twojej firmy pod adresem floorsio.pl/m/… – dane kontaktowe, logo i do 5 zdjęć realizacji. Zaloguj się, żeby ją utworzyć.")),
+        isGuest() ? h('button', { class: 'btn block', onclick: () => guestAuth('register') }, t("Załóż darmowe konto")) : null);
       return;
     }
     if (p === undefined) { card.append(h('p', { class: 'muted small' }, t("Wczytywanie…"))); return; }
