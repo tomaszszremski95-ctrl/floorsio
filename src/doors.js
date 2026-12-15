@@ -195,8 +195,19 @@ export function doorOrderSheet(project, room, o, onDone) {
   const save = () => { store.touch(project); };
   const sel = (key, map, label) => field(label, selectInput([['', t("wspólne ({0})", map[d[key]] || '—')], ...Object.entries(map)], ord[key] ?? '', (v) => { ord[key] = v; save(); }));
   const txt = (key, label, ph) => field(label, textInput(ord[key], (v) => { ord[key] = v; save(); }, d[key] ? t("wspólne: {0}", d[key]) : ph));
+  // grubość muru tego otworu (te same pola co w oknie drzwi na planie) – od niej zależy zakres ościeżnicy
+  const wallDef = (room.wallThickness || 12) * 10;
+  const rangeInfo = h('div', { class: 'muted small' });
+  const updRange = () => {
+    const fc = frameCalc(room, o, roomLayout(room).product);
+    rangeInfo.textContent = t("Ościeżnica regulowana: {0}", fc.rangeText);
+  };
   const body = h('div', { class: 'form' },
     h('div', { class: 'muted small' }, t("Puste pola = ustawienia wspólne dla wszystkich drzwi w zleceniu.")),
+    h('div', { class: 'row2' },
+      field(t("Mur – najcieńsze miejsce"), numInput(o.wallMm || wallDef, (v) => { o.wallMm = v || null; updRange(); save(); }, { unit: 'mm' })),
+      field(t("Mur – najgrubsze miejsce"), numInput(o.wallMax || o.wallMm || wallDef, (v) => { o.wallMax = v || null; updRange(); save(); }, { unit: 'mm' }))),
+    rangeInfo,
     h('div', { class: 'row2' }, txt('producer', t("Producent"), t("np. Porta")), txt('model', t("Model"), t("np. Focus 1"))),
     h('div', { class: 'row2' }, txt('finish', t("Kolor / okleina"), t("np. dąb naturalny")), sel('glass', GLASS, t("Przeszklenie"))),
     h('div', { class: 'row2' }, sel('construction', CONSTRUCTION, t("Konstrukcja")), sel('frameType', FRAME_TYPES, t("Ościeżnica"))),
@@ -206,6 +217,7 @@ export function doorOrderSheet(project, room, o, onDone) {
       txt('insert', t("Wkładka (przy zamku na wkładkę)"), t("np. 30/35"))),
     sel('vent', VENT, t("Wentylacja")),
     field(t("Uwagi do zamówienia"), textInput(o.note, (v) => { o.note = v; save(); }, t("np. próg, kolor ościeżnicy inny niż skrzydło"))));
+  updRange();
   sheet(t("Drzwi – {0}", room.name), body, { actions: [{ label: t("Gotowe"), primary: true }], onClose: () => onDone && onDone() });
 }
 

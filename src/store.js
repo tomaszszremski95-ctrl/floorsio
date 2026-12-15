@@ -51,6 +51,7 @@ export const DEFAULT_SETTINGS = {
   theme: 'system',
   warrantyMonths: 24,
   docLang: 'pl', // język dokumentów dla klienta (pl/uk/en)
+  docBrand: true, // stopka „Przygotowano w Floorsio” na wycenie i protokole
 };
 
 export function newRoom(name = t("Pokój"), w = 400, h = 350) {

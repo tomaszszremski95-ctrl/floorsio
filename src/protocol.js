@@ -2,7 +2,7 @@
 import { store } from './store.js';
 import { h, icon, sheet, toast, field, textInput, toggle, esc, confirmDlg, plural } from './ui.js';
 import { projectQuote, lineName } from './materials.js';
-import { DOC_CSS, companyBlock, clientBlock } from './docs.js';
+import { DOC_CSS, companyBlock, clientBlock, madeWith } from './docs.js';
 import { printHtml, vibrate } from './bridge.js';
 import { listPhotos, docImage, PHOTO_TAGS } from './photos.js';
 import { fmt } from './geom.js';
@@ -223,5 +223,6 @@ export async function protocolHtml(project) {
     <div>${pr.sigClient ? `<img class="sigimg" src="${pr.sigClient}">` : '<div style="height:74px"></div>'}<div class="line">${t("Zamawiający")}${pr.clientName ? `: ${esc(pr.clientName)}` : ''}</div></div>
   </div>
   ${photos.length ? `<h2 style="page-break-before:auto">${t("Dokumentacja zdjęciowa")}</h2><div class="ph">${photos.map((p) => `<figure><img src="${p.src}"><figcaption>${esc(t(PHOTO_TAGS[p.tag] || ''))}${p.room ? ` · ${esc(p.room)}` : ''}${p.note ? ` – ${esc(p.note)}` : ''}</figcaption></figure>`).join('')}</div>` : ''}
+  ${madeWith(s)}
   </body></html>`);
 }

@@ -38,10 +38,18 @@ th{background:#f6f3ee;font-size:11px} td.n,th.n{text-align:right;white-space:now
 .warn{color:#b42318}
 .clogo{display:block;max-height:54px;max-width:190px;margin-bottom:6px;object-fit:contain}
 .clogo.r{float:right;margin:0 0 6px 12px}
+.made{margin-top:28px;padding-top:6px;border-top:1px solid #eee;color:#999;font-size:9px;text-align:center}
+.made a{color:#999;text-decoration:none}
 @page{size:A4;margin:12mm}
 `;
 
 export const DOC_CSS = CSS;
+/** Stopka „Przygotowano w Floorsio” na dokumentach dla klienta (wycena, protokół); monter może ją wyłączyć w Ustawieniach. */
+export function madeWith(s) {
+  if (s.docBrand === false) return '';
+  const path = { uk: 'uk/', en: 'en/' }[curLang()] || '';
+  return `<div class="made">${t("Przygotowano w Floorsio – darmowej aplikacji dla montażystów podłóg i drzwi")} · <a href="https://floorsio.pl/${path}?ref=pdf">floorsio.pl</a></div>`;
+}
 /** Logo firmy do dokumentów (tylko obrazek zapisany przez aplikację). */
 export function logoImg(s, cls = 'clogo') {
   const l = s.company?.logo;
@@ -99,6 +107,7 @@ function quoteHtmlIn(project, { withPlans = true } = {}) {
   ${s.company.account ? `<p class="muted">${t("Nr konta: {0}", esc(s.company.account))}</p>` : ''}
   ${rooms ? `<h2>${t("Pomieszczenia")}</h2>${rooms}` : ''}
   <div class="sig"><div>${t("Wykonawca")}</div><div>${t("Zleceniodawca")}</div></div>
+  ${madeWith(s)}
   </body></html>`;
 }
 

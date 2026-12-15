@@ -58,6 +58,10 @@ export default [
   ["Przez 30 dni zalogujesz się tu samym hasłem. Nie zaznaczaj na cudzym komputerze.","Протягом 30 днів тут достатньо буде пароля. Не позначайте на чужому комп’ютері.","For 30 days you’ll sign in here with just your password. Don’t tick this on someone else’s computer."],
   ["Zapamiętane urządzenia (logują się bez kodu przez 30 dni): {0}.","Запам’ятовані пристрої (входять без коду протягом 30 днів): {0}.","Remembered devices (sign in without a code for 30 days): {0}."],
   ["Żadne urządzenie nie jest zapamiętane – kod jest potrzebny przy każdym logowaniu.","Жоден пристрій не запам’ятовано – код потрібен під час кожного входу.","No device is remembered – a code is needed every time you sign in."],
+  ["Przygotowano w Floorsio – darmowej aplikacji dla montażystów podłóg i drzwi","Підготовлено у Floorsio – безкоштовному застосунку для майстрів підлоги й дверей","Prepared with Floorsio – a free app for floor and door installers"],
+  ["Dopisek „Przygotowano w Floorsio” na wycenie i protokole","Рядок «Підготовлено у Floorsio» на кошторисі й протоколі","“Prepared with Floorsio” line on quotes and handover reports"],
+  ["mała szara linijka na dole dokumentu – pomaga innym monterom znaleźć aplikację","маленький сірий рядок унизу документа – допомагає іншим майстрам знайти застосунок","a small grey line at the bottom of the document – helps other installers find the app"],
+  ["Ościeżnica regulowana: {0}","Регульована коробка: {0}","Adjustable frame: {0}"],
   ["Zapomnij zapamiętane urządzenia","Забути запам’ятовані пристрої","Forget remembered devices"],
   ["Zapamiętane urządzenia zapomniane – przy następnym logowaniu każde poprosi o kod.","Запам’ятовані пристрої забуто – під час наступного входу кожен попросить код.","Remembered devices forgotten – each one will ask for a code next time you sign in."],
 ];
