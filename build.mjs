@@ -5,6 +5,7 @@ import { copyFileSync, mkdirSync, existsSync, cpSync, rmSync, readFileSync, writ
 import { createHash, createPrivateKey, createPublicKey, createSign } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import { buildSeoPages } from './seo-pages.mjs';
 
 // Content-Security-Policy jako <meta> w samym pliku – działa w przeglądarce i w APK (tam pliki nie idą przez nginx).
 // Skrypty: tylko własne pliki i wbudowane skrypty z tego pliku (skróty SHA-256 liczone przy budowaniu) – wstrzyknięty
@@ -64,7 +65,15 @@ if (web) {
   cpSync('site', out, { recursive: true });
   cpSync('site', `${out}/strona`, { recursive: true });
 cpSync('media/film', `${out}/film`, { recursive: true }); // filmy z napisami (wersje na stronę, 720×1280) – tylko raz, pod /film/
-  buildSiteLangs(out);
+  // kalkulatory i wzór protokołu pod wyszukiwarkę (/kalkulator-paneli/ itd.), linki do nich w stopce strony głównej
+  const seo = buildSeoPages(out, statSync('seo-pages.mjs').mtime.toISOString().slice(0, 10));
+  buildSiteLangs(out, seo.sitemap);
+  for (const [dir, l] of [[out, 'pl'], [`${out}/strona`, 'pl'], [`${out}/uk`, 'uk'], [`${out}/en`, 'en']]) {
+    const f = `${dir}/index.html`;
+    const h = readFileSync(f, 'utf8');
+    if (!h.includes('<!--kalkulatory-->')) throw new Error(`${f}: brak znacznika <!--kalkulatory--> w stopce`);
+    writeFileSync(f, h.replace('<!--kalkulatory-->', seo.links[l]));
+  }
   writeFileSync(`${app}/index.html`, readFileSync('src/web/index.html', 'utf8').replaceAll('__VERSION__', version));
   const list = ['./', `app.js?v=${version}`, `app.css?v=${version}`, 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png'];
   writeFileSync(`${app}/sw.js`, readFileSync('src/web/sw.js', 'utf8').replaceAll('__VERSION__', version).replaceAll('__ASSETS__', JSON.stringify(list)));
@@ -87,6 +96,10 @@ cpSync('media/film', `${out}/film`, { recursive: true }); // filmy z napisami (w
       writeFileSync(`${dir}/${f}`, readFileSync(`${dir}/${f}`, 'utf8').replaceAll('src="/stat.js"', `src="/stat.js?v=${statV}"`));
       addCsp(`${dir}/${f}`, CSP_SITE);
     }
+  }
+  for (const f of seo.files) {
+    writeFileSync(f, readFileSync(f, 'utf8').replaceAll('src="/stat.js"', `src="/stat.js?v=${statV}"`));
+    addCsp(f, CSP_SITE);
   }
   signWeb(app, version);
   // APK do pobrania + opis wersji dla automatycznych aktualizacji (GET /api/app-version)
@@ -143,7 +156,7 @@ function addCsp(file, policy) {
 // Strona sprzedażowa po ukraińsku i angielsku pod /uk/ i /en/ – z gotowym tekstem w HTML, żeby wyszukiwarki
 // widziały każdy język pod osobnym adresem. Tłumaczenia bierzemy ze słownika T w site/index.html.
 // Plus mapa strony (sitemap.xml) z wersjami językowymi.
-function buildSiteLangs(out) {
+function buildSiteLangs(out, extra = []) {
   const SITE = 'https://floorsio.pl';
   const src = readFileSync('site/index.html', 'utf8');
   const tSrc = (src.match(/\nvar T = (\{[\s\S]*?\n\});\r?\n/) || [])[1];
@@ -196,6 +209,7 @@ function buildSiteLangs(out) {
   const pages = [
     ...['pl', 'uk', 'en'].map((l) => `<url><loc>${url(l)}</loc><lastmod>${day('site/index.html')}</lastmod>${alt}</url>`),
     ...['poradnik', 'regulamin', 'prywatnosc', 'usun-konto'].map((p) => `<url><loc>${SITE}/${p}.html</loc><lastmod>${day(`site/${p}.html`)}</lastmod></url>`),
+    ...extra,
   ];
   writeFileSync(`${out}/sitemap.xml`, `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n${pages.join('\n')}\n</urlset>\n`);
   console.log('OK: strona /uk/ i /en/, sitemap.xml');
