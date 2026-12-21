@@ -12,6 +12,7 @@ import d8 from '../src/lang/d8.js';
 import d9 from '../src/lang/d9.js';
 import d10 from '../src/lang/d10.js';
 import d11 from '../src/lang/d11.js';
+import d12 from '../src/lang/d12.js';
 
 execSync('node tools/i18n-wrap.mjs --keys', { stdio: 'ignore' });
 const used = new Set(Object.keys(JSON.parse(readFileSync('tools/i18n-keys.json', 'utf8'))));
@@ -20,7 +21,7 @@ extra.forEach((k) => used.add(k));
 // nazwy własne – celowo bez tłumaczenia
 const SAME = /^(Porta|DRE|Pol-Skone|Erkado|Classen|Voster|Intenso|Invado|Radex|Naka|DISTO|GLM|PLR|Bosch|Leica DISTO|Bosch GLM \/ PLR|AC4| SPC|SMS|E-mail|PDF| PDF|WYC\/\{0\}\/\{1\}\/\{2\}|PO\/\{0\}\/\{1\}\/\{2\})$/;
 
-const all = [...d1, ...d2, ...d3, ...d4, ...d5, ...d6, ...d7, ...d8, ...d9, ...d10, ...d11];
+const all = [...d1, ...d2, ...d3, ...d4, ...d5, ...d6, ...d7, ...d8, ...d9, ...d10, ...d11, ...d12];
 const dict = new Map();
 let bad = 0;
 const ph = (s) => (s.match(/\{\d+\}/g) || []).sort().join(',');

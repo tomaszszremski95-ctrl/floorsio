@@ -448,6 +448,9 @@ textarea { line-height: 1.35; }
 /* ===== konto: logowanie, panel admina ===== */
 .auth-screen { position: fixed; inset: 0; overflow-y: auto; z-index: 50; background: #241a14; transition: opacity .25s; }
 .auth-screen.leaving { opacity: 0; pointer-events: none; }
+/* tryb offline: ekran hasła nad otwartą aplikacją (także nad oknami) */
+.auth-screen.lock-overlay { z-index: 150; }
+.auth-offline { margin-top: 10px; }
 .auth-bg { position: fixed; inset: -80px; pointer-events: none;
   background-color: #2a1d15;
   background-image: radial-gradient(ellipse at 50% 0%, rgba(224, 116, 43, .55), transparent 60%),

@@ -1,4 +1,2 @@
-Wizytówka w internecie: opis firmy, usługi z cenami „od”, obszar działania i godziny pracy
-Listwy przypodłogowe można zdjąć z wybranych ścian, okna balkonowe i wymiary okien na planie
-Rodzaje progów, grubość muru przy drzwiach
-Na Androidzie 7 dni bez zakładania konta
+Tryb offline: aplikacja bez konta i bez synchronizacji, bez limitu dni, chroniona hasłem
+Po 7 dniach bez konta można zostać w trybie offline zamiast zakładać konto

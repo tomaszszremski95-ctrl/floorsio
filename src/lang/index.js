@@ -10,7 +10,8 @@ import d8 from './d8.js';
 import d9 from './d9.js';
 import d10 from './d10.js';
 import d11 from './d11.js';
+import d12 from './d12.js';
 
 export const uk = {};
 export const en = {};
-for (const [pl, u, e] of [...d1, ...d2, ...d3, ...d4, ...d5, ...d6, ...d7, ...d8, ...d9, ...d10, ...d11]) { uk[pl] = u; en[pl] = e; }
+for (const [pl, u, e] of [...d1, ...d2, ...d3, ...d4, ...d5, ...d6, ...d7, ...d8, ...d9, ...d10, ...d11, ...d12]) { uk[pl] = u; en[pl] = e; }

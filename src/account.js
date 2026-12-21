@@ -6,7 +6,7 @@ import { h, icon, icLabel, sheet, toast, confirmDlg, field, toggle, plural } fro
 import { store, LEGACY_KEY, normalizeState, emptyState } from './store.js';
 import { columnChart, barList } from './charts.js';
 import { shareText, saveFile, openExternal } from './bridge.js';
-import { deriveKeys, seal, unseal, isSealed, keyId, newRecoveryCode, validRecovery, recoveryKeys, wrapKey, unwrapKey } from './vault.js';
+import { deriveKeys, seal, unseal, isSealed, keyId, newRecoveryCode, validRecovery, recoveryKeys, wrapKey, unwrapKey, b64 } from './vault.js';
 import { t, T, LOC, APP_NAME, curLang } from './i18n.js';
 import { qrSvg } from './qr.js';
 
@@ -223,6 +223,7 @@ const guestRec = () => readLS(GUEST);
 /** Pełne dni, które zostały bez konta (0 = czas minął). */
 export function guestDaysLeft() {
   const g = guestRec();
+  if (g?.offline) return Infinity; // tryb offline: bez limitu
   if (!g?.start) return GUEST_DAYS;
   const now = Math.max(Date.now(), +g.seen || 0);
   return Math.max(0, Math.ceil((+g.start + GUEST_DAYS * 864e5 - now) / 864e5));
@@ -238,13 +239,176 @@ function startGuest() {
   store.open(GUEST_DATA);
   store.onSaved = null;
   sync.status = 'guest'; notify();
-  // aplikacja otwarta przez noc: po powrocie sprawdzamy, czy czas nie minął
+  // aplikacja otwarta przez noc: po powrocie sprawdzamy, czy czas nie minął; tryb offline: hasło po dłuższej przerwie
+  let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible') return;
+    if (document.visibilityState !== 'visible') { hiddenAt = Date.now(); return; }
     const x = guestRec(); if (x) { x.seen = Math.max(+x.seen || 0, Date.now()); localStorage.setItem(GUEST, JSON.stringify(x)); }
-    if (guestDaysLeft() <= 0) { store.save(true); location.reload(); }
+    if (guestDaysLeft() <= 0) { store.save(true); location.reload(); return; }
+    if (isOffline() && hiddenAt && Date.now() - hiddenAt >= LOCK_AFTER) lockNow();
   });
   return null;
+}
+
+// ===================== TRYB OFFLINE (APK, bez konta na stałe) =====================
+// Na życzenie montera: aplikacja bez konta, bez limitu dni i bez synchronizacji – zlecenia są tylko w tym telefonie.
+// Hasło zostaje: aplikacja pyta o nie przy każdym uruchomieniu i po 5 minutach w tle. W telefonie jest tylko
+// skrót hasła (PBKDF2, jak przy koncie) i skrót klucza odzyskiwania – samego hasła ani klucza nie ma nigdzie.
+// Darmowe konto można założyć w każdej chwili – zlecenia przechodzą na nie jak z 7 dni bez konta.
+const UNLOCKED = 'floorio-offline-open'; // sessionStorage: odblokowane w tym uruchomieniu (przeładowanie nie pyta drugi raz)
+const LOCK_AFTER = 5 * 60e3;
+const offlineAllowed = () => guestAllowed() && !guestRec()?.done;
+export const isOffline = () => guestOn && !!guestRec()?.offline;
+const pwHash = (salt, password) => deriveKeys(`offline:${salt}`, password).then((k) => k.auth);
+const newSalt = () => b64(crypto.getRandomValues(new Uint8Array(16)));
+const setUnlocked = (v) => { try { if (v) sessionStorage.setItem(UNLOCKED, '1'); else sessionStorage.removeItem(UNLOCKED); } catch { /* brak */ } };
+const isUnlocked = () => { try { return sessionStorage.getItem(UNLOCKED) === '1'; } catch { return false; } };
+const pwField = (ac, ph) => {
+  const inp = h('input', { type: 'password', autocomplete: ac, placeholder: ph, required: true });
+  const eye = h('button', { type: 'button', class: 'pw-eye', 'aria-label': t("Pokaż hasło"), onclick: () => { inp.type = inp.type === 'password' ? 'text' : 'password'; } }, icon('eye'));
+  return { inp, el: h('div', { class: 'pw-wrap' }, inp, eye) };
+};
+const pwProblem = (a, b) => (a.length < 8 ? t("Hasło musi mieć co najmniej 8 znaków.") : a !== b ? t("Hasła się różnią.") : '');
+
+/** Włączenie trybu offline: hasło + klucz odzyskiwania. Zwraca klucz (do pokazania) albo null, gdy anulowano. */
+function offlineSetupDlg() {
+  return new Promise((done) => {
+    const pw = pwField('new-password', t("co najmniej 8 znaków")), pw2 = pwField('new-password', t("powtórz hasło"));
+    const err = h('div', { class: 'auth-err' });
+    let code = null;
+    sheet(t("Praca offline, bez konta"), h('div', { class: 'form' },
+      h('p', {}, t("Aplikacja działa bez konta i bez internetu, bez limitu dni. Zlecenia są zapisane tylko w tym telefonie – nic nie wysyłamy na serwer.")),
+      h('p', { class: 'small warn' }, t("Bez synchronizacji: po zgubieniu telefonu, resecie albo odinstalowaniu aplikacji zlecenia przepadną. Rób kopię zapasową (Ustawienia → Kopia zapasowa na Dysku Google).")),
+      h('p', { class: 'small' }, t("Hasło chroni zlecenia i dane klientów – aplikacja zapyta o nie przy każdym uruchomieniu i po 5 minutach przerwy.")),
+      field(t("Hasło"), pw.el), field(t("Powtórz hasło"), pw2.el), err,
+      h('p', { class: 'muted small' }, t("Darmowe konto możesz założyć później w każdej chwili – wszystko, co masz, przejdzie na nie."))), {
+      actions: [{ label: t("Anuluj"), value: false }, { label: t("Włącz tryb offline"), primary: true, onClick: async () => {
+        const bad = pwProblem(pw.inp.value, pw2.inp.value);
+        if (bad) { err.textContent = bad; return false; }
+        err.textContent = t("Zabezpieczam…");
+        const salt = newSalt(), c = newRecoveryCode();
+        const [hash, rk] = await Promise.all([pwHash(salt, pw.inp.value), recoveryKeys(c)]);
+        const now = Date.now();
+        const g = guestRec() || { start: now };
+        g.seen = Math.max(+g.seen || 0, now);
+        g.offline = { salt, hash, rec: rk.auth, since: new Date(now).toISOString() };
+        localStorage.setItem(GUEST, JSON.stringify(g));
+        localStorage.setItem('floorio-app', '1');
+        setUnlocked(true);
+        code = c;
+      } }],
+      onClose: () => done(code),
+    });
+    setTimeout(() => pw.inp.focus(), 60);
+  });
+}
+/** Z ekranu logowania albo z aplikacji bez konta: włącz tryb offline i pokaż klucz odzyskiwania. */
+async function chooseOffline() {
+  const code = await offlineSetupDlg();
+  if (!code) return false;
+  showRecoveryCode(code, true, true);
+  if (guestOn) { sync.status = 'guest'; notify(); store.emit('merged'); } // odświeżenie ekranu głównego (bez paska 7 dni)
+  return true;
+}
+
+/** Ekran hasła trybu offline. overlay – blokada nad otwartą aplikacją (po przerwie / „Zablokuj teraz”). */
+function lockScreen(root, { overlay = false } = {}) {
+  return new Promise((done) => {
+    const el = h('div', { class: `auth-screen ${overlay ? 'lock-overlay' : ''}` }, h('div', { class: 'auth-bg', 'aria-hidden': 'true' }));
+    const box = h('div', { class: 'auth-box' });
+    el.append(box);
+    root.append(el);
+    document.getElementById('splash')?.remove();
+    const err = h('div', { class: 'auth-err' });
+    let mode = 'unlock', busy = false, wipeAsk = false;
+    const finish = () => { setUnlocked(true); el.classList.add('leaving'); setTimeout(() => el.remove(), 260); done(); };
+    const run = async (form, fn) => {
+      if (busy) return;
+      busy = true; err.textContent = '';
+      const btn = form.querySelector('button[type=submit]'); btn.disabled = true;
+      const label = btn.textContent; btn.textContent = t("Sprawdzam…");
+      try { await fn(); } catch (e) { err.textContent = e.message; btn.disabled = false; btn.textContent = label; } finally { busy = false; }
+    };
+    const draw = () => {
+      box.innerHTML = '';
+      const head = h('div', { class: 'auth-head' }, h('div', { class: 'auth-logo', html: LOGO_SVG }), h('h1', {}, APP_NAME), h('p', {}, t("Tryb offline – zlecenia tylko w tym telefonie")));
+      let form;
+      if (mode === 'unlock') {
+        const pw = pwField('current-password', t("Hasło"));
+        form = h('form', { class: 'auth-form' }, field(t("Hasło"), pw.el), err,
+          h('button', { class: 'btn primary block', type: 'submit' }, ...icLabel('lock', t("Odblokuj"))),
+          h('button', { type: 'button', class: 'link-btn auth-forgot', onclick: () => { mode = 'recover'; err.textContent = ''; draw(); } }, t("Nie pamiętam hasła")));
+        form.onsubmit = (e) => { e.preventDefault(); run(form, async () => {
+          const o = guestRec()?.offline;
+          if (!o || (await pwHash(o.salt, pw.inp.value)) === o.hash) return finish();
+          pw.inp.value = ''; pw.inp.focus();
+          throw new Error(t("Hasło jest niepoprawne."));
+        }); };
+        setTimeout(() => pw.inp.focus(), 60);
+      } else {
+        const code = h('input', { type: 'text', autocapitalize: 'characters', autocomplete: 'off', spellcheck: 'false', placeholder: 'XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX', required: true, class: 'mono' });
+        const pw = pwField('new-password', t("co najmniej 8 znaków")), pw2 = pwField('new-password', t("powtórz hasło"));
+        const wipeBtn = h('button', { type: 'button', class: `btn block ${wipeAsk ? 'danger' : ''}`, onclick: () => {
+          if (!wipeAsk) { wipeAsk = true; draw(); return; }
+          // bez hasła i klucza: na wyraźne życzenie – nowy start (zlecenia z telefonu znikają)
+          for (const k of [GUEST_DATA, GUEST]) localStorage.removeItem(k);
+          setUnlocked(false);
+          location.reload();
+        } }, wipeAsk ? t("Na pewno – usuń zlecenia z telefonu") : t("Usuń dane i zacznij od nowa"));
+        form = h('form', { class: 'auth-form' },
+          h('div', { class: 'callout small' }, h('b', {}, t("Nowe hasło. ")), t("Wpisz klucz odzyskiwania (32 znaki zapisane przy włączaniu trybu offline) i nowe hasło. Zlecenia zostają.")),
+          field(t("Klucz odzyskiwania"), code), field(t("Nowe hasło"), pw.el), field(t("Powtórz hasło"), pw2.el), err,
+          h('button', { class: 'btn primary block', type: 'submit' }, t("Ustaw nowe hasło")),
+          h('button', { type: 'button', class: 'link-btn auth-forgot', onclick: () => { mode = 'unlock'; wipeAsk = false; err.textContent = ''; draw(); } }, t("← Wróć")),
+          h('p', { class: 'muted small center' }, t("Nie masz klucza? Bez hasła ani klucza zleceń nie da się otworzyć – nikt nie ma ich kopii. Możesz tylko usunąć dane z tego telefonu i zacząć od nowa.")),
+          wipeAsk ? h('p', { class: 'warn small center' }, t("Wszystkie zlecenia i dane klientów z tego telefonu zostaną usunięte. Tego nie da się cofnąć.")) : null,
+          wipeBtn);
+        form.onsubmit = (e) => { e.preventDefault(); run(form, async () => {
+          if (!validRecovery(code.value)) throw new Error(t("Klucz odzyskiwania ma 32 znaki (np. ABCD-EFGH-…)."));
+          const bad = pwProblem(pw.inp.value, pw2.inp.value);
+          if (bad) throw new Error(bad);
+          const g = guestRec();
+          if (!g?.offline || (await recoveryKeys(code.value)).auth !== g.offline.rec) throw new Error(t("Klucz odzyskiwania jest niepoprawny."));
+          const salt = newSalt();
+          g.offline = { ...g.offline, salt, hash: await pwHash(salt, pw.inp.value) };
+          localStorage.setItem(GUEST, JSON.stringify(g));
+          finish();
+          setTimeout(() => toast(t("Nowe hasło ustawione."), 3000), 300);
+        }); };
+      }
+      box.append(h('div', { class: 'auth-card' }, head, form));
+    };
+    draw();
+  });
+}
+/** Start aplikacji w trybie offline: hasło, chyba że już podane w tym uruchomieniu. */
+async function unlockOffline(root) { if (!isUnlocked()) await lockScreen(root); }
+/** „Zablokuj teraz” albo powrót po przerwie: ekran hasła nad aplikacją. */
+let locking = false;
+async function lockNow() {
+  if (locking) return;
+  locking = true; setUnlocked(false); store.save(true);
+  try { await lockScreen(document.body, { overlay: true }); } finally { locking = false; }
+}
+/** Zmiana hasła trybu offline (obecne + nowe). */
+function offlinePasswordDlg() {
+  const cur = pwField('current-password', t("obecne hasło"));
+  const pw = pwField('new-password', t("co najmniej 8 znaków")), pw2 = pwField('new-password', t("powtórz hasło"));
+  const err = h('div', { class: 'auth-err' });
+  sheet(t("Zmień hasło"), h('div', { class: 'form' }, field(t("Obecne hasło"), cur.el), field(t("Nowe hasło"), pw.el), field(t("Powtórz hasło"), pw2.el), err), {
+    actions: [{ label: t("Anuluj") }, { label: t("Zmień hasło"), primary: true, onClick: async () => {
+      const bad = pwProblem(pw.inp.value, pw2.inp.value);
+      if (bad) { err.textContent = bad; return false; }
+      err.textContent = t("Zabezpieczam…");
+      const g = guestRec();
+      if (!g?.offline || (await pwHash(g.offline.salt, cur.inp.value)) !== g.offline.hash) { err.textContent = t("Obecne hasło jest niepoprawne."); return false; }
+      const salt = newSalt();
+      g.offline = { ...g.offline, salt, hash: await pwHash(salt, pw.inp.value) };
+      localStorage.setItem(GUEST, JSON.stringify(g));
+      toast(t("Hasło zmienione."));
+    } }],
+  });
+  setTimeout(() => cur.inp.focus(), 60);
 }
 /** Z aplikacji bez konta: ekran rejestracji / logowania (dane zostają w telefonie i przechodzą na konto). */
 export function guestAuth(mode = 'register') {
@@ -274,19 +438,24 @@ function adoptGuest() {
 /** Okno „Pracujesz bez konta” (kropka zapisu, menu konta, wizytówka). */
 export function guestSheet(app) {
   const left = guestDaysLeft();
-  const s = sheet(t("Pracujesz bez konta"), h('div', { class: 'form account-menu' },
-    h('p', {}, t("Zlecenia są zapisane tylko w tym telefonie.")),
-    h('p', { class: 'small' }, t("Załóż darmowe konto – wszystko, co masz, zostanie, a zlecenia zapiszą się też zaszyfrowane na serwerze. Po zgubieniu telefonu nie przepadną, a otworzysz je też na komputerze.")),
-    h('p', { class: `small ${left <= 2 ? 'warn' : 'muted'}` }, t("Dni bez konta do końca: {0}. Potem aplikacja poprosi o założenie konta.", left)),
-    h('button', { class: 'btn block primary', onclick: () => { s.close(); guestAuth('register'); } }, ...icLabel('user', t("Załóż darmowe konto"))),
+  const off = isOffline();
+  const s = sheet(off ? t("Tryb offline") : t("Pracujesz bez konta"), h('div', { class: 'form account-menu' },
+    off ? h('p', {}, t("Pracujesz bez konta i bez synchronizacji – zlecenia są zapisane tylko w tym telefonie i chronione hasłem.")) : h('p', {}, t("Zlecenia są zapisane tylko w tym telefonie.")),
+    off ? h('p', { class: 'small muted' }, t("Rób kopię zapasową (Ustawienia → Kopia zapasowa na Dysku Google). Gdy zechcesz synchronizacji, załóż darmowe konto – wszystko, co masz, przejdzie na nie."))
+      : h('p', { class: 'small' }, t("Załóż darmowe konto – wszystko, co masz, zostanie, a zlecenia zapiszą się też zaszyfrowane na serwerze. Po zgubieniu telefonu nie przepadną, a otworzysz je też na komputerze.")),
+    off ? null : h('p', { class: `small ${left <= 2 ? 'warn' : 'muted'}` }, t("Dni bez konta do końca: {0}. Potem aplikacja poprosi o założenie konta.", left)),
+    h('button', { class: `btn block ${off ? '' : 'primary'}`, onclick: () => { s.close(); guestAuth('register'); } }, ...icLabel('user', t("Załóż darmowe konto"))),
     h('button', { class: 'btn block', onclick: () => { s.close(); guestAuth('login'); } }, t("Mam konto – zaloguj się")),
+    off ? h('button', { class: 'btn block', onclick: () => { s.close(); lockNow(); } }, ...icLabel('lock', t("Zablokuj teraz"))) : null,
+    off ? h('button', { class: 'btn block', onclick: () => { s.close(); offlinePasswordDlg(); } }, t("Zmień hasło")) : null,
+    !off && offlineAllowed() ? h('button', { class: 'btn block', onclick: () => { s.close(); chooseOffline(); } }, ...icLabel('lock', t("Zostań bez konta – tryb offline"))) : null,
     app ? h('button', { class: 'btn block', onclick: () => { s.close(); app.openSettings(); } }, ...icLabel('gear', t("Ustawienia"))) : null,
     app ? h('button', { class: 'btn block', onclick: () => { s.close(); app.feedback('menu konta'); } }, ...icLabel('chat', t("Zgłoś uwagę lub błąd"))) : null));
   return s;
 }
-/** Dyskretny pasek na ekranie głównym (null, gdy jest konto). */
+/** Dyskretny pasek na ekranie głównym (null, gdy jest konto albo wybrano tryb offline). */
 export function guestBanner() {
-  if (!guestOn) return null;
+  if (!guestOn || isOffline()) return null;
   const left = guestDaysLeft();
   const urgent = left <= 2;
   return h('button', { class: `guest-strip ${urgent ? 'urgent' : ''}`, type: 'button', onclick: () => guestSheet() },
@@ -298,12 +467,17 @@ export function guestBanner() {
 /** Karta w Ustawieniach zamiast „Konto”. */
 function guestCard() {
   const left = guestDaysLeft();
+  const off = isOffline();
   return h('div', { class: 'card account-card', id: 'account' },
-    h('h3', {}, t("Konto")),
-    h('p', { class: 'small' }, t("Pracujesz bez konta – zlecenia są zapisane tylko w tym telefonie. Załóż darmowe konto: wszystko, co już masz, przejdzie na nie.")),
-    h('p', { class: `small ${left <= 2 ? 'warn' : 'muted'}` }, t("Dni bez konta do końca: {0}. Potem aplikacja poprosi o założenie konta.", left)),
+    h('h3', {}, off ? t("Tryb offline") : t("Konto")),
+    off ? h('p', { class: 'small' }, t("Pracujesz bez konta i bez synchronizacji – zlecenia są tylko w tym telefonie i chronione hasłem. Rób kopię zapasową. Gdy zechcesz synchronizacji, załóż darmowe konto – wszystko, co masz, przejdzie na nie."))
+      : h('p', { class: 'small' }, t("Pracujesz bez konta – zlecenia są zapisane tylko w tym telefonie. Załóż darmowe konto: wszystko, co już masz, przejdzie na nie.")),
+    off ? null : h('p', { class: `small ${left <= 2 ? 'warn' : 'muted'}` }, t("Dni bez konta do końca: {0}. Potem aplikacja poprosi o założenie konta.", left)),
     h('div', { class: 'btn-row' },
-      h('button', { class: 'btn small primary', onclick: () => guestAuth('register') }, ...icLabel('user', t("Załóż darmowe konto"))),
+      off ? h('button', { class: 'btn small', onclick: () => offlinePasswordDlg() }, t("Zmień hasło")) : null,
+      off ? h('button', { class: 'btn small', onclick: () => lockNow() }, ...icLabel('lock', t("Zablokuj teraz"))) : null,
+      !off && offlineAllowed() ? h('button', { class: 'btn small', onclick: () => chooseOffline().then((ok) => { if (ok) document.getElementById('account')?.replaceWith(guestCard()); }) }, ...icLabel('lock', t("Zostań bez konta – tryb offline"))) : null,
+      h('button', { class: `btn small ${off ? '' : 'primary'}`, onclick: () => guestAuth('register') }, ...icLabel('user', t("Załóż darmowe konto"))),
       h('button', { class: 'btn small', onclick: () => guestAuth('login') }, t("Mam konto – zaloguj się")),
       IS_APK ? h('button', { class: 'btn small', onclick: () => checkUpdate(true) }, t("Sprawdź aktualizacje")) : null),
     h('div', { class: 'legal-row small' },
@@ -341,10 +515,12 @@ export async function boot(root) {
     const g = guestRec();
     if (guestAllowed() && !g?.done) {
       const left = g ? guestDaysLeft() : GUEST_DAYS;
+      // tryb offline: najpierw hasło (chyba że podane już w tym uruchomieniu)
+      if (g?.offline && !mode) { await unlockOffline(root); return startGuest(); }
       if (g && left > 0 && !mode) return startGuest();
-      // pierwsze uruchomienie: „Zacznij bez konta”; z aplikacji: powrót bez konta; po 7 dniach: tylko konto
+      // pierwsze uruchomienie: „Zacznij bez konta”; z aplikacji: powrót bez konta; po 7 dniach: konto albo tryb offline
       const r = await loginScreen(root, { guest: !g ? 'new' : left > 0 ? 'back' : 'expired', mode });
-      if (r === 'guest') return startGuest();
+      if (r === 'guest' || r === 'offline') { if (guestRec()?.offline) await unlockOffline(root); return startGuest(); }
     } else await loginScreen(root, { mode });
   } else if (!encKey()) await loginScreen(root, { relogin: sess.user?.login || '' }); // aktualizacja: potrzebne hasło, żeby utworzyć klucz
   else if (inviteToken()) { clearHash(); setTimeout(() => toast(t("Ten link z zaproszeniem jest dla nowej osoby – Ty już masz konto."), 4000), 800); }
@@ -508,14 +684,21 @@ function loginScreen(root, { relogin = null, guest = null, mode: startMode = nul
         };
       }
       const nGuest = guest ? guestCount() : 0;
+      // tryb offline (na stałe bez konta, z hasłem) – tylko w APK, na wyraźne życzenie
+      const offlineBtn = guest && !invTok && mode !== '2fa' && mode !== 'recover' && !guestRec()?.offline
+        ? h('button', { type: 'button', class: `btn block ${guest === 'expired' ? '' : 'ghost'} auth-offline`, onclick: () => chooseOffline().then((ok) => { if (ok) leave('offline'); }) },
+          ...icLabel('lock', guest === 'expired' ? t("Zostań bez konta – tryb offline") : t("Tylko offline, bez konta na stałe"))) : null;
       const guestTop = guest === 'new' && !invTok && (mode === 'login' || mode === 'register') ? h('div', { class: 'auth-guest' },
         h('button', { type: 'button', class: 'btn primary block', onclick: () => leave('guest') }, t("Zacznij bez konta")),
         h('p', { class: 'muted small center' }, t("Przez 7 dni bez rejestracji – zlecenia zapisują się w telefonie. Potem załóż darmowe konto, a wszystko przejdzie na nie.")),
+        offlineBtn,
+        offlineBtn ? h('p', { class: 'muted small center' }, t("Bez konta i bez limitu dni: zlecenia tylko w telefonie, bez synchronizacji, chronione hasłem.")) : null,
         h('div', { class: 'auth-or' }, h('span', {}, t("albo"))))
-        : guest === 'expired' ? h('div', { class: 'callout small' }, h('b', {}, t("Minęło 7 dni bez konta. ")), t("Załóż darmowe konto albo zaloguj się, żeby dalej korzystać z aplikacji."), ' ',
-          nGuest ? t("Zlecenia z tego telefonu ({0}) przejdą na konto – nic nie stracisz.", nGuest) : null)
+        : guest === 'expired' ? h('div', {}, h('div', { class: 'callout small' }, h('b', {}, t("Minęło 7 dni bez konta. ")), t("Załóż darmowe konto albo zaloguj się, żeby dalej korzystać z aplikacji."), ' ',
+          nGuest ? t("Zlecenia z tego telefonu ({0}) przejdą na konto – nic nie stracisz.", nGuest) : null),
+          offlineBtn ? h('div', { class: 'auth-guest' }, offlineBtn, h('p', { class: 'muted small center' }, t("Bez konta i bez limitu dni: zlecenia tylko w telefonie, bez synchronizacji, chronione hasłem.")), h('div', { class: 'auth-or' }, h('span', {}, t("albo")))) : null)
         : guest === 'back' && nGuest ? h('div', { class: 'callout small' }, t("Zlecenia z tego telefonu ({0}) przejdą na konto – nic nie stracisz.", nGuest)) : null;
-      const guestBack = guest === 'back' && mode !== '2fa' ? h('button', { type: 'button', class: 'link-btn auth-forgot', onclick: () => leave('guest') }, t("← Wróć do aplikacji bez konta")) : null;
+      const guestBack = guest === 'back' && mode !== '2fa' ? h('button', { type: 'button', class: 'link-btn auth-forgot', onclick: () => leave('guest') }, guestRec()?.offline ? t("← Wróć do trybu offline") : t("← Wróć do aplikacji bez konta")) : null;
       box.append(h('div', { class: 'auth-card' }, head, guestTop, tabs, form, guestBack,
         status === null ? h('p', { class: 'muted small center' }, t("Łączenie z serwerem…")) : null,
         status === false ? h('p', { class: 'warn small center' }, t("Brak połączenia z serwerem. Pierwsze logowanie wymaga internetu – potem aplikacja działa też offline.")) : null,
@@ -666,7 +849,7 @@ async function verifyScreen(root) {
 // ===================== KARTA KONTA (Ustawienia) =====================
 const fmtDT = (s) => (s ? new Date(s).toLocaleString(LOC(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 export function syncText() {
-  if (guestOn) return t("● Bez konta – zlecenia są tylko w tym telefonie");
+  if (guestOn) return isOffline() ? t("● Tryb offline – bez synchronizacji, zlecenia są tylko w tym telefonie") : t("● Bez konta – zlecenia są tylko w tym telefonie");
   if (sync.status === 'sending') return t("⟳ Wysyłanie zmian…");
   if (sync.status === 'offline') return sync.dirty ? t("● Brak internetu – zmiany są w telefonie, wyślą się później") : t("● Brak internetu – pracujesz na danych z telefonu");
   if (sync.status === 'auth') return t("⚠ Sesja wygasła – wyloguj się i zaloguj ponownie");
@@ -838,12 +1021,15 @@ async function createRecovery(auth, key) {
   return code;
 }
 /** Kod pokazujemy raz – do zapisania na papierze / w menedżerze haseł. Nie wysyłamy go e-mailem i nie mamy kopii. */
-function showRecoveryCode(code, fresh = false) {
-  const txt = t("Floorsio – klucz odzyskiwania\nLogin: {0}\nKlucz: {1}\n\nZachowaj w bezpiecznym miejscu. Służy do ustawienia nowego hasła, gdy zapomnisz obecnego (Logowanie → Nie pamiętam hasła).", currentUser()?.login || '', code);
+function showRecoveryCode(code, fresh = false, offline = false) {
+  const txt = offline
+    ? t("Floorsio – klucz odzyskiwania (tryb offline)\nKlucz: {0}\n\nZachowaj w bezpiecznym miejscu. Służy do ustawienia nowego hasła w tym telefonie, gdy zapomnisz obecnego (ekran hasła → Nie pamiętam hasła).", code)
+    : t("Floorsio – klucz odzyskiwania\nLogin: {0}\nKlucz: {1}\n\nZachowaj w bezpiecznym miejscu. Służy do ustawienia nowego hasła, gdy zapomnisz obecnego (Logowanie → Nie pamiętam hasła).", currentUser()?.login || '', code);
   sheet(t("Twój klucz odzyskiwania"), h('div', { class: 'form' },
-    fresh ? h('p', {}, h('b', {}, t("Konto jest gotowe. Zapisz jeszcze ten klucz."))) : null,
+    fresh ? h('p', {}, h('b', {}, offline ? t("Tryb offline jest włączony. Zapisz jeszcze ten klucz.") : t("Konto jest gotowe. Zapisz jeszcze ten klucz."))) : null,
     h('div', { class: 'recovery-code' }, code),
-    h('p', { class: 'small' }, t("To jedyny sposób na odzyskanie danych, gdy zapomnisz hasła. Zapisz go na kartce albo w menedżerze haseł. Nie wysyłamy go e-mailem i nie mamy jego kopii – nawet administrator go nie zna.")),
+    h('p', { class: 'small' }, offline ? t("To jedyny sposób na otwarcie zleceń, gdy zapomnisz hasła. Zapisz go na kartce albo w menedżerze haseł. Nikt nie ma jego kopii – ani my, ani ten telefon.")
+      : t("To jedyny sposób na odzyskanie danych, gdy zapomnisz hasła. Zapisz go na kartce albo w menedżerze haseł. Nie wysyłamy go e-mailem i nie mamy jego kopii – nawet administrator go nie zna.")),
     h('div', { class: 'btn-row' },
       h('button', { class: 'btn small', onclick: async () => { try { await navigator.clipboard.writeText(code); toast(t("Skopiowano")); } catch { toast(t("Nie udało się skopiować – przepisz klucz.")); } } }, t("Kopiuj")),
       h('button', { class: 'btn small', onclick: () => saveFile('floorsio-klucz-odzyskiwania.txt', 'text/plain', new Blob([txt], { type: 'text/plain' }), { share: false }) }, ...icLabel('download', t("Zapisz plik"))),
