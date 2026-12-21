@@ -90,6 +90,9 @@ h1 { font-size: clamp(40px, 6.4vw, 68px); font-weight: 700; max-width: 14ch; }
 .btn.alt { border-color: var(--szew); color: var(--kreda); }
 .btn.alt:hover { border-color: var(--kreda-2); }
 .free { margin: 18px 0 0; color: var(--kreda-2); font-size: 15px; }
+.demo-link { margin: 14px 0 0; font-size: 15px; }
+.demo-link a { color: var(--kreda); text-decoration: underline; text-underline-offset: 3px; }
+.demo-link a:hover { color: #fff; }
 /* Wspomóż projekt: w nagłówku (na wąskim ekranie samo serce) i pod przyciskami pobierania */
 .donate-top { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; text-decoration: none; padding: 9px 12px; border-radius: 10px; color: #e0742b; font-size: 15px; white-space: nowrap; }
 .donate-top::before, .hero-donate::before { content: '\2665'; font-size: 1.1em; line-height: 1; }
@@ -265,6 +268,7 @@ footer { padding-bottom: 70px; }
         <a class="btn main js-apk" href="/app/?instaluj=1"><span data-t="get">Zainstaluj na telefonie</span><small data-t="getInfo">bez pliku APK, aktualizuje się sama</small></a>
         <a class="btn alt js-app" href="/app/" data-t="open">Otwórz w przeglądarce</a>
       </div>
+      <p class="demo-link"><a class="js-demo" href="/app/#demo" data-t="demo">Zobacz gotowe przykładowe zlecenie – bez konta i bez rysowania</a></p>
       <p class="free" data-t="free">Za darmo. Bez karty, bez reklam, bez limitów.</p>
       <a class="hero-donate js-donate" href="#" target="_blank" rel="noopener" hidden data-t="supHero">Oszczędza Ci czas? Wspomóż projekt</a>
     </div>
@@ -471,7 +475,7 @@ var T = {
     login: 'Увійти', goApp: 'Відкрити програму',
     h1: 'Виміряйте кімнату, розкладіть панелі й надішліть кошторис, поки ви ще в клієнта.',
     lead: 'Floorsio – програма для монтажників підлоги та дверей. Ви креслите приміщення в телефоні, а вона рахує упаковки, відходи, плінтуси й роботу – і складає з цього кошторис у PDF.',
-    get: 'Встановити на телефон', getInfo: 'без файлу APK, оновлюється сама', apkinfo: 'файл APK', open: 'Відкрити в браузері',
+    get: 'Встановити на телефон', getInfo: 'без файлу APK, оновлюється сама', apkinfo: 'файл APK', open: 'Відкрити в браузері', demo: 'Подивитися готове замовлення-приклад – без акаунта й без малювання',
     free: 'Безкоштовно. Без картки, без реклами, без обмежень.',
     soonTag: 'Незабаром', soonText: 'Floorsio для Android з’явиться в Google Play.', soonLink: 'Уже зараз можна встановити звідси, безкоштовно',
     filmH: 'Floorsio за 32 секунди', filmP: 'Замір кімнати, розкладка панелей, вигляд у 3D, список покупок і кошторис – так виглядає один візит до клієнта.', filmNote: 'У фільмі є музика – увімкніть звук.', filmPlay: 'Відтворити фільм',
@@ -526,7 +530,7 @@ var T = {
     login: 'Sign in', goApp: 'Open the app',
     h1: 'Measure the room, lay out the panels and send the quote before you leave the client.',
     lead: 'Floorsio is an app for floor and door installers. You draw the room on your phone, and it counts packs, waste, skirting and labour – then turns it into a PDF quote.',
-    get: 'Install on your phone', getInfo: 'no APK file, updates itself', apkinfo: 'APK file', open: 'Open in the browser',
+    get: 'Install on your phone', getInfo: 'no APK file, updates itself', apkinfo: 'APK file', open: 'Open in the browser', demo: 'See a finished sample job – no account, no drawing',
     free: 'Free. No card, no ads, no limits.',
     soonTag: 'Coming soon', soonText: 'Floorsio for Android is coming to Google Play.', soonLink: 'You can already install it from here, for free',
     filmH: 'Floorsio in 32 seconds', filmP: 'Measuring a room, laying out the panels, a 3D view, the shopping list and the quote – this is what one client visit looks like.', filmNote: 'The video has music – turn the sound on.', filmPlay: 'Play the video',

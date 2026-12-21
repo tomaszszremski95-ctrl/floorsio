@@ -64,6 +64,17 @@ if (!/location = \/admin\/index\.html/.test(src)) {
   if (!n) { console.error('brak bloku location / – nie zmieniam'); process.exit(1); }
   done.push('/admin/');
 }
+if (/server_name floorsio\.pl/.test(src) && !src.includes('# jeden adres strony: bez index.html')) {
+  // /index.html, /uk/index.html, /en/index.html -> adres bez index.html (jeden adres strony dla Google).
+  // Sprawdzamy adres z żądania: nginx sam podaje /index.html dla „/” i zwykłe location = /index.html zapętliłoby stronę.
+  let n = 0;
+  src = src.replace(/^([ \t]*)location \/ \{/m, (m, ind) => {
+    n++;
+    return [`${ind}# jeden adres strony: bez index.html`, `${ind}if ($request_uri ~ "^/(uk/|en/)?index\\.html(\\?.*)?$") { return 301 /$1; }`, m].join('\n');
+  });
+  if (!n) { console.error('brak bloku location / – nie zmieniam'); process.exit(1); }
+  done.push('301 z index.html');
+}
 const INC = 'include snippets/floorsio-headers.conf;';
 if (!src.includes('snippets/floorsio-headers.conf')) {
   // nagłówki ochronne: zamiast dwóch linii na poziomie serwera – wspólny plik, dołączany też w blokach z własnym add_header
