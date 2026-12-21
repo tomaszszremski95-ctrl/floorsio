@@ -1,2 +1,2 @@
-Tryb offline: aplikacja bez konta i bez synchronizacji, bez limitu dni, chroniona hasłem
-Po 7 dniach bez konta można zostać w trybie offline zamiast zakładać konto
+Waluta wycen i cennika wizytówki: zł, €, £, ₴ albo $
+Przy walucie innej niż złotówki wycena podpowiada stawki VAT z UE i Wielkiej Brytanii
