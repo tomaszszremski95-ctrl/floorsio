@@ -7,11 +7,15 @@ import { store } from './store.js';
 import { api, currentUser, SITE, isGuest, guestAuth } from './account.js';
 import { shareText, openExternal } from './bridge.js';
 import { t, T, curLang } from './i18n.js';
+import { currency, curSym } from './currency.js';
 
 const MAX_PHOTOS = 5;
 const MAX_SERVICES = 12, MAX_ABOUT = 800;
 // jednostki cen na wizytówce (te same kody sprawdza serwer)
 const SVC_UNITS = [['m2', T("zł/m²")], ['mb', T("zł/mb")], ['szt', T("zł/szt.")], ['kpl', T("zł/usługa")]];
+// w innej walucie niż PLN: „£/m²”, „€/mb”…
+const SVC_SUFFIX = { m2: 'm²', mb: T("mb"), szt: T("szt."), kpl: T("usługa") };
+const svcUnitLabel = (k, l) => (currency() === 'PLN' ? t(l) : `${curSym()}/${t(SVC_SUFFIX[k])}`);
 const PHOTO_MAX_SIDE = 1600;
 const PHOTO_MAX_B64 = 1150 * 1024; // ~850 KB po zdekodowaniu – serwer przyjmie do 900 KB
 
@@ -162,7 +166,7 @@ function profileSheet(existing, onSaved) {
       const nm = h('input', { class: 'input', type: 'text', maxlength: 60, value: x.name || '', placeholder: t("np. Układanie paneli"), 'aria-label': t("Usługa"), oninput: (e) => { x.name = e.target.value; } });
       const pr = h('input', { class: 'input', type: 'number', min: 0, step: 1, inputmode: 'decimal', value: x.price ?? '', placeholder: t("od"), 'aria-label': t("Cena od"), oninput: (e) => { x.price = e.target.value === '' ? null : +e.target.value; } });
       const un = h('select', { class: 'input', 'aria-label': t("Jednostka"), onchange: (e) => { x.unit = e.target.value; } },
-        SVC_UNITS.map(([k, l]) => h('option', { value: k, selected: (x.unit || 'm2') === k }, t(l))));
+        SVC_UNITS.map(([k, l]) => h('option', { value: k, selected: (x.unit || 'm2') === k }, svcUnitLabel(k, l))));
       return h('div', { class: 'prof-svc' }, nm, pr, un,
         h('button', { class: 'icon-btn', title: t("Usuń"), onclick: (e) => { e.preventDefault(); st.services.splice(i, 1); drawSvcs(); } }, icon('trash')));
     }));
@@ -196,7 +200,7 @@ function profileSheet(existing, onSaved) {
     h('div', { class: 'row-between' }, h('b', {}, t("Usługi i ceny")), svcCount),
     svcBox,
     h('div', { class: 'btn-row' }, addSvc, fromRates),
-    h('p', { class: 'muted small' }, t("Na stronie pokażą się jako „od … zł”. Wpisz ceny, jakie podajesz klientom. Cennik możesz pominąć.")),
+    h('p', { class: 'muted small' }, t("Na stronie pokażą się jako „od … {0}”. Wpisz ceny, jakie podajesz klientom. Cennik możesz pominąć.", curSym())),
     h('div', { class: 'row-between' }, h('b', {}, t("Zdjęcia realizacji")), count),
     grid, fileInp,
     h('p', { class: 'muted small' }, t("Wybieraj zdjęcia bez twarzy, numerów mieszkań i dokumentów klienta. Aplikacja zmniejsza zdjęcia i usuwa z nich dane o miejscu wykonania.")),
@@ -214,7 +218,7 @@ function profileSheet(existing, onSaved) {
     busy = true; toast(t("Wysyłam wizytówkę…"), 8000);
     try {
       const r = await api('/me/profile', { method: 'PUT', body: {
-        slug: st.slug, name: st.name, address: st.address, phone: st.phone, email: st.email, lang: curLang(),
+        slug: st.slug, name: st.name, address: st.address, phone: st.phone, email: st.email, lang: curLang(), currency: currency(),
         logo: st.logo === 'keep' ? { keep: true } : st.logo === 'new' && c.logo ? { data: c.logo } : null,
         photos: st.photos.map((ph) => (ph.keep ? { keep: ph.keep } : { data: ph.data })),
         about: st.about, area: st.area, hours: st.hours,

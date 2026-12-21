@@ -350,6 +350,17 @@ try {
   r = await call('/login', { method: 'POST', body: { login: ['ola'], auth: await auth('ola', 'haslo5678') } }); ok(r.status === 401, 'login jako tablica nie działa');
   r = await call('/login', { method: 'POST', body: { login: JSON.parse('['.repeat(5000) + ']'.repeat(5000)), auth: 'x' } }); ok(r.status === 401 || r.status === 426, `zagnieżdżona tablica jako login – bez błędu serwera (${r.status})`);
   fakeIp = null;
+  // wizytówka: waluta cennika
+  const prof = (over) => call('/me/profile', { method: 'PUT', token: admin, body: { slug: 'test-waluta', name: 'Firma Test', phone: '500 600 700', lang: 'pl', photos: [], logo: null, services: [{ name: 'Układanie paneli', price: 35, unit: 'm2' }, { name: 'Dojazd', price: 50, unit: 'kpl' }], ...over } });
+  const card = async () => (await fetch(`http://127.0.0.1:${PORT}/m/test-waluta/`)).text();
+  r = await prof({}); ok(r.status === 200 && r.j.profile.currency === 'PLN', 'wizytówka bez waluty = PLN');
+  let html = await card(); ok(/od <b>35<\/b> zł\/m²/.test(html), 'wizytówka w PLN: „od 35 zł/m²” jak dotąd');
+  r = await prof({ currency: 'EUR' }); html = await card();
+  ok(r.j.profile.currency === 'EUR' && /od <b>35\s€<\/b>\/m²/.test(html) && /od <b>50\s€<\/b><\/td>/.test(html), 'wizytówka w EUR: „od 35 €/m²”, usługa bez jednostki');
+  r = await prof({ currency: 'GBP', lang: 'en' }); html = await card();
+  ok(/from <b>£35<\/b>\/m²/.test(html) && !html.includes('PLN'), 'wizytówka EN w GBP: „from £35/m²”, bez PLN');
+  r = await prof({ currency: 'XYZ' }); ok(r.j.profile.currency === 'PLN', 'nieznana waluta → PLN');
+  r = await call('/me/profile', { method: 'DELETE', token: admin }); ok(r.status === 200, 'wizytówka testowa usunięta');
   // licznik odwiedzin strony
   const UA = 'Mozilla/5.0 (Linux; Android 14) Chrome/131 Mobile';
   const visit = (body, { ua = UA, ip = '10.66.0.1', origin } = {}) => fetch(`${B}/visit`, { method: 'POST', headers: { 'content-type': 'text/plain;charset=UTF-8', 'user-agent': ua, 'x-real-ip': ip, ...(origin ? { origin } : {}) }, body: JSON.stringify(body) });

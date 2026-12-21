@@ -6,6 +6,7 @@ import { store } from './store.js';
 import { toWorld, toRoom, dirToWorld, dirToRoom } from './place.js';
 import { roomArea, obstacleSkirting } from './obstacles.js';
 import { t, T, LOC } from './i18n.js';
+import { money } from './currency.js';
 
 const layoutCache = new Map();
 
@@ -312,5 +313,5 @@ export function projectQuote(project) {
 }
 
 export const round2 = (x) => Math.round(x * 100) / 100;
-export const money = (x) => t("{0} zł", Number(x || 0).toLocaleString(LOC(), { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+export { money };
 export const patternName = (p) => PATTERNS[p]?.name || p;

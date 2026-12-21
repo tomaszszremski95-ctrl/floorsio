@@ -10,6 +10,7 @@ import { toolsScreen } from './tools.js';
 import { area, fmt, uid } from './geom.js';
 import { productById, decorById } from './catalog.js';
 import { projectQuote, money } from './materials.js';
+import { CURRENCIES, perUnit } from './currency.js';
 import { newOpening } from './roomops.js';
 import { applyTheme } from './theme.js';
 import { scheduleView, nextEvent, ymd } from './schedule.js';
@@ -412,7 +413,9 @@ function settingsScreen(section) {
     h('div', { class: 'card' }, h('h3', {}, `${t("Język")} · Language`),
       field(t("Język aplikacji"), selectInput(LANGS, uiLang(), (v) => { if (v !== uiLang()) setUiLang(v); })),
       field(t("Język dokumentów dla klienta"), selectInput(LANGS, s.docLang || 'pl', (v) => { s.docLang = v; save(); toast(t("Wyceny i protokoły: {0}", LANGS.find((x) => x[0] === v)[1])); })),
-      h('p', { class: 'muted small' }, t("Wycena, protokół odbioru i SMS powstają w języku dokumentów. Karta montażu, plan cięć i listy zakupów – w języku aplikacji."))),
+      h('p', { class: 'muted small' }, t("Wycena, protokół odbioru i SMS powstają w języku dokumentów. Karta montażu, plan cięć i listy zakupów – w języku aplikacji.")),
+      field(t("Waluta wycen i cennika"), selectInput(CURRENCIES, s.currency || 'PLN', (v) => { s.currency = v; save(); toast(t("Ceny w: {0}", v)); app.back(); app.openSettings(); })),
+      h('p', { class: 'muted small' }, t("Zmiana waluty nie przelicza kwot – wpisz swoje stawki w nowej walucie."))),
     h('div', { class: 'card' }, h('h3', {}, t("Dane firmy (na wycenach)")),
       logoField(c, save),
       field(t("Nazwa firmy"), textInput(c.name, (v) => { c.name = v; save(); })),
@@ -424,15 +427,15 @@ function settingsScreen(section) {
     profileCard(),
   );
   const rates = h('div', { class: 'card', id: 'rates' }, h('h3', {}, t("Stawki robocizny (netto)")));
-  for (const [k, r] of Object.entries(s.rates)) rates.append(field(t(r.name), numInput(r.price, (v) => { s.rates[k] = { ...r, price: v || 0 }; save(); }, { unit: t("zł/{0}", t(r.unit)), step: 0.5 })));
+  for (const [k, r] of Object.entries(s.rates)) rates.append(field(t(r.name), numInput(r.price, (v) => { s.rates[k] = { ...r, price: v || 0 }; save(); }, { unit: perUnit(t(r.unit)), step: 0.5 })));
   rates.append(h('button', { class: 'btn small', onclick: async () => { if (await confirmDlg(t("Przywrócić domyślne stawki?"))) { s.rates = structuredClone(DEFAULT_RATES); save(); app.back(); app.openSettings('rates'); } } }, t("Przywróć domyślne")));
   const mats = h('div', { class: 'card' }, h('h3', {}, t("Ceny akcesoriów (netto)")));
-  for (const [k, r] of Object.entries(s.matPrices)) mats.append(field(t(r.name), numInput(r.price, (v) => { s.matPrices[k] = { ...r, price: v || 0 }; save(); }, { unit: t("zł/{0}", t(r.unit)), step: 0.1 })));
+  for (const [k, r] of Object.entries(s.matPrices)) mats.append(field(t(r.name), numInput(r.price, (v) => { s.matPrices[k] = { ...r, price: v || 0 }; save(); }, { unit: perUnit(t(r.unit)), step: 0.1 })));
   mats.append(h('button', { class: 'btn small', onclick: async () => { if (await confirmDlg(t("Przywrócić domyślne ceny?"))) { s.matPrices = structuredClone(DEFAULT_MAT_PRICES); save(); app.back(); app.openSettings(); } } }, t("Przywróć domyślne")));
   body.append(rates, mats,
     h('div', { class: 'card' }, h('h3', {}, t("Domyślne")),
       h('div', { class: 'row2' },
-        field(t("VAT"), selectInput([[8, '8%'], [23, '23%'], ['zw', 'zw.']], s.vat, (v) => { s.vat = v === 'zw' ? 'zw' : +v; save(); })),
+        field(t("VAT"), selectInput([[0, '0%'], [5, '5%'], [8, '8%'], [19, '19%'], [20, '20%'], [23, '23%'], ['zw', 'zw.']], s.vat, (v) => { s.vat = v === 'zw' ? 'zw' : +v; save(); })),
         field(t("Ważność wyceny"), numInput(s.quoteValidDays, (v) => { s.quoteValidDays = v || 14; save(); }, { unit: t("dni") }))),
       h('div', { class: 'row3' },
         field(t("Dylatacja"), numInput(s.gapDefault, (v) => { s.gapDefault = v || 10; save(); }, { unit: 'mm' })),

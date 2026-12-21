@@ -14,6 +14,7 @@ import {
 import { SKIRTINGS, roomSkirting, skirtingLabel, colorHex, WALL_COLORS, wallColorName, DOOR_DB, doorProducer, doorColors, doorHex, doorStyle } from './finishes.js';
 import { suggestLayout, effectiveRules } from './layout.js';
 import { roomLayout, invalidateLayout, roomMaterials, projectQuote, money, doorInfo, round2, patternName, alignMaster, lineName, noSkirtWall, noSkirtLabel, thresholdText } from './materials.js';
+import { perUnit, curSym } from './currency.js';
 import {
   setWallLength, splitWall, deleteVertex, normalizeRoom, applyTemplate, TEMPLATES, buildFromWalls, newOpening, wallLen, clampOpenings, moveRoomToOrigin, toggleNoSkirt,
 } from './roomops.js';
@@ -1408,7 +1409,7 @@ export function projectScreen(app, pid, initial = {}) {
         const p = productById(r.floor.productId, store.state.customProducts);
         const val = r.mat.matPrice ?? s.productPrices[p.id] ?? '';
         if (val === '' || val == null) empty++;
-        const inp = numInput(val, (v) => { r.mat.matPrice = v; if (v != null) s.productPrices[p.id] = v; store.save(); re(); }, { unit: t("zł/m²"), step: 0.01 });
+        const inp = numInput(val, (v) => { r.mat.matPrice = v; if (v != null) s.productPrices[p.id] = v; store.save(); re(); }, { unit: perUnit("m²"), step: 0.01 });
         inp.querySelector('input').placeholder = t("wpisz cenę, np. 59,90");
         pc.append(field(`${r.name}: ${p.brand} ${p.series}`, inp));
       }
@@ -1425,7 +1426,7 @@ export function projectScreen(app, pid, initial = {}) {
         textInput(e.name, (v) => { e.name = v; re(); }, t("Nazwa")),
         numInput(e.qty, (v) => { e.qty = v || 0; re(); }, { width: '64px' }),
         selectInput([['szt.', t("szt.")], ['m²', 'm²'], ['mb', t("mb")], ['kpl.', t("kpl.")], ['h', t("h")]], e.unit, (v) => { e.unit = v; re(); }),
-        numInput(e.price, (v) => { e.price = v || 0; re(); }, { unit: t("zł"), width: '70px' }),
+        numInput(e.price, (v) => { e.price = v || 0; re(); }, { unit: curSym(), width: '70px' }),
         h('button', { class: 'icon-btn', onclick: () => { project.extras.splice(i, 1); re(); } }, icon('trash'))));
     });
     const presets = [[t("Skucie płytek"), 'm²', 35], [t("Szlifowanie podłoża"), 'm²', 12], [t("Wniesienie materiału"), 'kpl.', 100], [t("Montaż listwy dylatacyjnej"), 'szt.', 30], [t("Wywóz gruzu"), 'kpl.', 250], [t("Podcięcie drzwi"), 'szt.', 40]];

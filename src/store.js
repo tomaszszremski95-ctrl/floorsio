@@ -40,7 +40,7 @@ export const DEFAULT_SETTINGS = {
   company: { name: '', person: '', phone: '', email: '', nip: '', address: '', account: '' },
   rates: DEFAULT_RATES,
   matPrices: DEFAULT_MAT_PRICES,
-  productPrices: {}, // productId -> zł/m²
+  productPrices: {}, // productId -> cena za m² w walucie ustawień
   vat: 8,
   quoteValidDays: 14,
   skirtingLen: 240,
@@ -51,6 +51,7 @@ export const DEFAULT_SETTINGS = {
   theme: 'system',
   warrantyMonths: 24,
   docLang: 'pl', // język dokumentów dla klienta (pl/uk/en)
+  currency: 'PLN', // waluta wycen i cennika wizytówki (PLN/EUR/GBP/UAH/USD)
 };
 
 export function newRoom(name = t("Pokój"), w = 400, h = 350) {

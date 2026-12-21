@@ -882,10 +882,11 @@ function profImage(dataUrl, { png = false, max }) {
 function profOwnView(uid) {
   const p = db.profiles[uid];
   if (!p) return null;
-  return { slug: p.slug, name: p.name, address: p.address, phone: p.phone, email: p.email, lang: p.lang, logo: p.logo || null, photos: p.photos || [],
+  return { slug: p.slug, name: p.name, address: p.address, phone: p.phone, email: p.email, lang: p.lang, currency: p.currency || 'PLN', logo: p.logo || null, photos: p.photos || [],
     about: p.about || '', area: p.area || '', hours: p.hours || '', services: p.services || [], hidden: !!p.hidden, updated: p.updated, url: `https://floorsio.pl/m/${p.slug}/` };
 }
 const MAX_SERVICES = 12, SVC_UNITS = ['m2', 'mb', 'szt', 'kpl'];
+const PROF_CURRENCIES = ['PLN', 'EUR', 'GBP', 'UAH', 'USD'];
 async function saveProfileReq(u, b) {
   const str = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
   const slug = String(b.slug || '').trim().toLowerCase();
@@ -899,6 +900,7 @@ async function saveProfileReq(u, b) {
   if (email && !EMAIL_RE.test(email)) fail(400, 'Niepoprawny adres e-mail.');
   if (!phone && !email) fail(400, 'Podaj telefon albo e-mail – klient musi mieć jak się skontaktować.');
   const lang = ['pl', 'uk', 'en'].includes(b.lang) ? b.lang : 'pl';
+  const currency = PROF_CURRENCIES.includes(b.currency) ? b.currency : 'PLN';
   // opis może mieć akapity: zostawiamy pojedyncze i podwójne przejścia do nowej linii
   const about = String(b.about ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 800);
   const area = str(b.area, 120), hours = str(b.hours, 80);
@@ -929,7 +931,7 @@ async function saveProfileReq(u, b) {
       else photos.push(store1(profImage(x?.data, { max: MAX_PHOTO_BYTES })));
     }
     const now = new Date().toISOString();
-    const p = { slug, name, address, phone, email, lang, logo, photos, about, area, hours, services, created: old?.created || now, updated: now, ...(old?.hidden ? { hidden: true } : {}) };
+    const p = { slug, name, address, phone, email, lang, currency, logo, photos, about, area, hours, services, created: old?.created || now, updated: now, ...(old?.hidden ? { hidden: true } : {}) };
     db.profiles[u.id] = p; saveProfiles();
     // pliki, których nowa wersja już nie używa
     const used = new Set(profFiles(p));
@@ -959,6 +961,16 @@ footer{margin-top:30px;font-size:13px;color:#8a7f75;text-align:center}footer a{c
 .about p{margin:0 0 10px}.about p:last-child{margin:0}.svc{width:100%;border-collapse:collapse}.svc td{padding:10px 0;border-bottom:1px solid #f0ebe5;vertical-align:top}
 .svc tr:last-child td{border-bottom:0}.svc .pr{text-align:right;white-space:nowrap;padding-left:14px;color:#4d4540}.svc .pr b{color:#2b2622;font-size:17px}.svc .ask{color:#8a7f75;font-size:14px}`;
 const fmtPrice = (v, lang) => new Intl.NumberFormat(lang === 'en' ? 'en-GB' : lang === 'uk' ? 'uk-UA' : 'pl-PL', { maximumFractionDigits: 2 }).format(v);
+// cena usługi na wizytówce: PLN jak dotąd („od 35 zł/m²”), inne waluty ze znakiem („od 35 €/m²”, „from £35/m²”)
+const PROF_UNIT_SUFFIX = { pl: { m2: 'm²', mb: 'mb', szt: 'szt.', kpl: '' }, uk: { m2: 'м²', mb: 'пог. м', szt: 'шт.', kpl: '' }, en: { m2: 'm²', mb: 'm', szt: 'pc', kpl: '' } };
+function svcPrice(x, p, L) {
+  const cur = PROF_CURRENCIES.includes(p.currency) ? p.currency : 'PLN';
+  if (cur === 'PLN') return `${esc(L.from)} <b>${esc(fmtPrice(x.price, p.lang))}</b> ${esc(L.u[x.unit] || L.u.kpl)}`;
+  const loc = p.lang === 'en' ? 'en-GB' : p.lang === 'uk' ? 'uk-UA' : 'pl-PL';
+  const amount = new Intl.NumberFormat(loc, { style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol', minimumFractionDigits: Number.isInteger(x.price) ? 0 : 2, maximumFractionDigits: 2 }).format(x.price);
+  const suf = (PROF_UNIT_SUFFIX[p.lang] || PROF_UNIT_SUFFIX.pl)[x.unit] || '';
+  return `${esc(L.from)} <b>${esc(amount)}</b>${suf ? `/${esc(suf)}` : ''}`;
+}
 const jsonLd = (o) => JSON.stringify(o).replace(/</g, '\\u003c');
 function profilePage(p) {
   const L = PROF_L[p.lang] || PROF_L.pl;
@@ -978,7 +990,7 @@ ${p.address ? `<p class="addr">${esc(p.address)}</p>` : ''}
 <div class="acts">${tel ? `<a class="btn pri" href="tel:${esc(tel)}">${esc(L.call)} <small>${esc(p.phone)}</small></a>` : ''}${p.email ? `<a class="btn" href="mailto:${esc(p.email)}">${esc(L.mail)}</a>` : ''}</div></div>
 ${p.area || p.hours ? `<div class="facts">${p.area ? `<div><b>${esc(L.area)}</b>${esc(p.area)}</div>` : ''}${p.hours ? `<div><b>${esc(L.hours)}</b>${esc(p.hours)}</div>` : ''}</div>` : ''}
 ${p.about ? `<h2>${esc(L.about)}</h2><div class="card about">${p.about.split(/\n{2,}/).map((para) => `<p>${esc(para).replace(/\n/g, '<br>')}</p>`).join('')}</div>` : ''}
-${p.services?.length ? `<h2>${esc(L.svc)}</h2><div class="card"><table class="svc">${p.services.map((x) => `<tr><td>${esc(x.name)}</td><td class="pr">${x.price ? `${esc(L.from)} <b>${esc(fmtPrice(x.price, p.lang))}</b> ${esc(L.u[x.unit] || L.u.kpl)}` : `<span class="ask">${esc(L.ask)}</span>`}</td></tr>`).join('')}</table></div>` : ''}
+${p.services?.length ? `<h2>${esc(L.svc)}</h2><div class="card"><table class="svc">${p.services.map((x) => `<tr><td>${esc(x.name)}</td><td class="pr">${x.price ? svcPrice(x, p, L) : `<span class="ask">${esc(L.ask)}</span>`}</td></tr>`).join('')}</table></div>` : ''}
 ${p.photos.length ? `<h2>${esc(L.works)}</h2><div class="gal">${p.photos.map((f, i) => `<img src="${img(f)}" alt="${esc(`${p.name} – ${L.works} ${i + 1}`)}" loading="${i > 1 ? 'lazy' : 'eager'}">`).join('')}</div>` : ''}
 <footer><a href="https://floorsio.pl/${p.lang === 'pl' ? '' : `${p.lang}/`}?ref=wizytowka">${esc(L.made)}</a><br><a href="mailto:contact@floorsio.pl?subject=${encodeURIComponent(`Wizytówka ${p.slug}`)}">${esc(L.report)}</a></footer>
 </main></body></html>`;
