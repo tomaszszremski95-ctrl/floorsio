@@ -14,7 +14,16 @@ import {
 import { SKIRTINGS, roomSkirting, skirtingLabel, colorHex, WALL_COLORS, wallColorName, DOOR_DB, doorProducer, doorColors, doorHex, doorStyle } from './finishes.js';
 import { suggestLayout, effectiveRules } from './layout.js';
 import { roomLayout, invalidateLayout, roomMaterials, projectQuote, money, doorInfo, round2, patternName, alignMaster, lineName, noSkirtWall, noSkirtLabel, thresholdText } from './materials.js';
-import { perUnit, curSym } from './currency.js';
+import { perUnit, curSym, currency } from './currency.js';
+
+/** Stawki VAT w wycenie: polskie przy PLN, inne waluty – typowe stawki UE/UK; zawsze z bieżącą. */
+function vatOptions(cur) {
+  const o = currency() === 'PLN'
+    ? [[8, t("8% (lokal mieszk.)")], [23, '23%'], ['zw', t("zwolniony")]]
+    : [[0, '0%'], [5, '5%'], [19, '19%'], [20, '20%'], [21, '21%'], [23, '23%']];
+  if (cur != null && !o.some(([v]) => v === cur)) o.unshift([cur, cur === 'zw' ? t("zwolniony") : `${cur}%`]);
+  return o;
+}
 import {
   setWallLength, splitWall, deleteVertex, normalizeRoom, applyTemplate, TEMPLATES, buildFromWalls, newOpening, wallLen, clampOpenings, moveRoomToOrigin, toggleNoSkirt,
 } from './roomops.js';
@@ -1398,7 +1407,7 @@ export function projectScreen(app, pid, initial = {}) {
       h('div', { class: 'row-between' }, h('div', {}, h('div', { class: 'label' }, t("Klient")), h('b', {}, project.client?.name || t("— brak danych —")), h('div', { class: 'muted small' }, project.client?.address || '')),
         h('button', { class: 'btn small', onclick: () => clientSheet() }, t("Edytuj"))),
       h('div', { class: 'row2' },
-        field(t("VAT"), selectInput([[8, t("8% (lokal mieszk.)")], [23, '23%'], ['zw', t("zwolniony")]], q.vat ?? s.vat, (v) => { q.vat = v === 'zw' ? 'zw' : +v; re(); })),
+        field(t("VAT"), selectInput(vatOptions(q.vat ?? s.vat), q.vat ?? s.vat, (v) => { q.vat = v === 'zw' ? 'zw' : +v; re(); })),
         field(t("Rabat"), numInput(q.discount, (v) => { q.discount = v || 0; re(); }, { unit: '%' }))),
       toggle(t("Dojazd / transport"), q.transport !== false, (v) => { q.transport = v; re(); })));
     // ceny materiału podłogowego
