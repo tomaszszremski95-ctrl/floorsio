@@ -138,7 +138,7 @@ function recordVisit(b, ua, ip) {
     for (const k of Object.keys(visits)) if (k < keep) delete visits[k];
   }
   const d = visits[day] || (visits[day] = { pv: 0, uv: 0, pages: {}, src: {}, cc: {}, dev: {}, ev: {} });
-  if (typeof b.ev === 'string') { if (/^(apk|play|app)$/.test(b.ev)) { bump(d.ev, b.ev); saveVisitsSoon(); } return; }
+  if (typeof b.ev === 'string') { if (/^(apk|play|app|demo)$/.test(b.ev)) { bump(d.ev, b.ev); saveVisitsSoon(); } return; }
   const page = typeof b.p === 'string' && /^\/[a-z0-9/._-]{0,80}$/i.test(b.p) ? b.p.replace(/^\/strona\//, '/').replace(/index\.html$/, '').replace(/\.html$/, '') || '/' : '/';
   d.pv++; bump(d.pages, page, 100);
   const vid = createHash('sha256').update(visSalt).update(String(ip)).update(ua).digest('base64url').slice(0, 22);

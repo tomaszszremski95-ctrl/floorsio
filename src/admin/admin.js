@@ -364,7 +364,7 @@ function visView(v) {
       kpi(nf(v.uv), 'Odwiedzający', `dziś ${nf(v.today.uv)} · ${per}`),
       kpi(nf(v.pv), 'Wyświetlenia stron', `dziś ${nf(v.today.pv)} · ${v.uv ? nf(v.pv / v.uv, 1) : 0} na osobę`),
       kpi(nf(ev.apk || 0), 'Pobrania APK', `kliknięcia „Pobierz” ${per}`),
-      kpi(nf((ev.app || 0) + (ev.play || 0)), 'Otwarcia aplikacji', `w przeglądarce ${nf(ev.app || 0)} · Google Play ${nf(ev.play || 0)}`)),
+      kpi(nf((ev.app || 0) + (ev.play || 0)), 'Otwarcia aplikacji', `w przeglądarce ${nf(ev.app || 0)} · Google Play ${nf(ev.play || 0)} · przykład ${nf(ev.demo || 0)}`)),
     h('div', { class: 'card' }, h('h2', {}, 'Odwiedzający dzień po dniu'),
       h('div', { class: 'chart-sum' }, 'Każda osoba liczy się raz dziennie. Ta sama osoba w dwa różne dni to dwie wizyty.'),
       barChart(data, { every })),

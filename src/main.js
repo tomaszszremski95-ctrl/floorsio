@@ -11,6 +11,7 @@ import { area, fmt, uid } from './geom.js';
 import { productById, decorById } from './catalog.js';
 import { projectQuote, money } from './materials.js';
 import { CURRENCIES, perUnit } from './currency.js';
+import { countEntry, countDemo } from './visit.js';
 import { newOpening } from './roomops.js';
 import { applyTheme } from './theme.js';
 import { scheduleView, nextEvent, ymd } from './schedule.js';
@@ -181,7 +182,7 @@ function homeScreen() {
         h('h3', {}, t("Witaj w {0}", APP_NAME)),
         h('p', { class: 'muted' }, t("Narysuj pomieszczenie, dobierz panele i kolor, zobacz w 3D, policz materiał i przygotuj wycenę dla klienta.")),
         h('button', { class: 'btn primary', onclick: () => createProject() }, t("+ Nowe zlecenie")),
-        h('button', { class: 'btn', onclick: () => { const p = demoProject(); store.addProject(p); app.openProject(p.id); } }, t("Otwórz przykładowe mieszkanie"))));
+        h('button', { class: 'btn', onclick: () => { const p = demoProject(); store.addProject(p); app.openProject(p.id); countDemo(); } }, t("Otwórz przykładowe mieszkanie"))));
       return;
     }
     if (!ps.length) list.append(h('p', { class: 'muted center' }, t("Brak zleceń dla tego filtra.")));
@@ -467,13 +468,14 @@ function settingsScreen(section) {
 // ===================== START =====================
 (async () => {
   maybeInstallHint(); // wejście z „zainstaluj ze strony” – podpowiedź od razu, także przed logowaniem
+  countEntry(); // wejście z linku z kampanii (?ref=)
   await boot(appEl);
   applyTheme();
   app.push(homeScreen());
   const sp = document.getElementById('splash');
   if (sp) { sp.classList.add('hide'); setTimeout(() => sp.remove(), 450); }
   setTimeout(() => checkUpdate(), 4000);
-  if (location.hash === '#demo' && !store.projects.length) { const p = demoProject(); store.addProject(p); app.openProject(p.id); }
+  if (location.hash === '#demo' && !store.projects.length) { const p = demoProject(); store.addProject(p); app.openProject(p.id); countDemo(); }
 })();
 // nowsze dane z innego urządzenia – odświeżenie listy zleceń
 const refreshHome = () => { if (stack.length === 1) stack[0].onShow && stack[0].onShow(); };
