@@ -14,5 +14,9 @@ final class StoreUpdates {
 
     void checkNow() { }
 
+    void openPage() { }
+
+    void askReview() { }
+
     void destroy() { }
 }

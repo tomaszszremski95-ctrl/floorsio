@@ -137,10 +137,11 @@ h2 { font-size: clamp(32px, 4.6vw, 48px); font-weight: 700; max-width: 20ch; }
 /* prywatność – pas „szyfru” */
 .film { background: var(--wylewka); border-top: 1px solid var(--szew); border-bottom: 1px solid var(--szew); }
 .film .wrap { display: grid; gap: 36px; justify-items: start; }
-@media (min-width: 820px) { .film .wrap { grid-template-columns: 1fr 300px; align-items: center; gap: 64px; } }
+/* telefon: film pionowy, od 820 px: poziomy na całą szerokość */
 .film-note { color: var(--kreda-2); font-size: 15px; margin: 18px 0 0; }
-.film-box { position: relative; justify-self: center; width: min(300px, 78vw); border-radius: 30px; background: #141210; padding: 7px; box-shadow: 0 24px 48px rgba(0,0,0,.35); }
+.film-box { position: relative; justify-self: center; width: min(320px, 82vw); border-radius: 30px; background: #141210; padding: 7px; box-shadow: 0 24px 48px rgba(0,0,0,.35); }
 .film-box video { display: block; width: 100%; height: auto; aspect-ratio: 9 / 16; border-radius: 24px; background: #241d17; }
+@media (min-width: 820px) { .film-box { width: 100%; border-radius: 20px; } .film-box video { aspect-ratio: 16 / 9; border-radius: 14px; } }
 .film-play { position: absolute; inset: 0; margin: auto; width: 84px; height: 84px; border: 0; border-radius: 50%; background: var(--pomaranczowy); color: #fff; cursor: pointer; display: grid; place-items: center; box-shadow: 0 10px 30px rgba(0,0,0,.45); transition: transform .15s; }
 .film-play:hover { transform: scale(1.06); }
 .film-play:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
@@ -288,7 +289,7 @@ footer { padding-bottom: 70px; }
         <p class="film-note" data-t="filmNote">Film ma muzykę – włącz dźwięk.</p>
       </div>
       <div class="film-box">
-        <video class="js-film" controls playsinline preload="none" width="720" height="1280" poster="/film/Floorsio-web-pl.webp" src="/film/Floorsio-web-pl.mp4" data-l="pl"></video>
+        <video class="js-film" controls playsinline preload="none" width="1920" height="1080" poster="/film/Floorsio-www-poziom-pl.webp" src="/film/Floorsio-www-poziom-pl.mp4" data-l="pl"></video>
         <button type="button" class="film-play js-film-play" aria-label="Odtwórz film" data-t-aria="filmPlay"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg></button>
       </div>
     </div>
@@ -349,10 +350,11 @@ footer { padding-bottom: 70px; }
       <ul class="more">
         <li><b data-t="m1h">Terminarz</b><span data-t="m1p">Pomiary i montaże w kalendarzu, z wpisem do kalendarza telefonu: adres, telefon klienta, metraż.</span></li>
         <li><b data-t="m2h">Drzwi</b><span data-t="m2p">Pomiar otworów i gotowe zamówienie drzwi do hurtowni.</span></li>
+        <li><b data-t="m9h">Umowa z klientem</b><span data-t="m9p">Sam wybierasz punkty umowy i zapisujesz własny szablon. Podpisy na ekranie albo na wydruku.</span></li>
         <li><b data-t="m3h">Protokół odbioru</b><span data-t="m3p">Odbiór prac w PDF, wysłany klientowi od razu po montażu.</span></li>
         <li><b data-t="m4h">Zdjęcia i notatki</b><span data-t="m4p">Zdjęcia przed i po przy zleceniu, notatki także dyktowane głosem.</span></li>
         <li><b data-t="m5h">Telefon i komputer</b><span data-t="m5p">Te same zlecenia w telefonie i w przeglądarce na komputerze – na jednym koncie.</span></li>
-        <li><b data-t="m6h">Trzy języki</b><span data-t="m6p">Polski, ukraiński i angielski. Wycena dla klienta może być w innym języku niż aplikacja.</span></li>
+        <li><b data-t="m6h">Cztery języki</b><span data-t="m6p">Polski, ukraiński, angielski i niemiecki. Wycena dla klienta może być w innym języku niż aplikacja.</span></li>
         <li><b data-t="m7h">Wizytówka w internecie</b><span data-t="m7p">Darmowa strona Twojej firmy pod adresem floorsio.pl/m/…: telefon, e-mail, logo i do 5 zdjęć realizacji. Link wkleisz w ogłoszeniu albo wyślesz klientowi.</span></li>
         <li><b data-t="m8h">Bez konta, także offline</b><span data-t="m8p">Na Androidzie zaczniesz bez rejestracji. Po 7 dniach załóż darmowe konto – zlecenia przejdą na nie – albo zostań w trybie offline: bez konta i limitu dni, bez synchronizacji, z hasłem.</span></li>
       </ul>
@@ -492,10 +494,10 @@ var T = {
     moreH: 'І решта роботи теж',
     m1h: 'Розклад', m1p: 'Заміри й монтажі в календарі, із записом у календар телефону: адреса, телефон клієнта, метраж.',
     m2h: 'Двері', m2p: 'Замір прорізів і готове замовлення дверей на склад.',
-    m3h: 'Акт приймання', m3p: 'Приймання робіт у PDF, надіслане клієнтові одразу після монтажу.',
+    m9h: 'Договір із клієнтом', m9p: 'Ви самі вибираєте пункти договору й зберігаєте власний шаблон. Підписи на екрані або на роздруківці.', m3h: 'Акт приймання', m3p: 'Приймання робіт у PDF, надіслане клієнтові одразу після монтажу.',
     m4h: 'Фото й нотатки', m4p: 'Фото до і після при замовленні, нотатки також голосом.',
     m5h: 'Телефон і комп’ютер', m5p: 'Ті самі замовлення в телефоні й у браузері на комп’ютері – в одному обліковому записі.',
-    m6h: 'Три мови', m6p: 'Польська, українська й англійська. Кошторис для клієнта може бути іншою мовою, ніж програма.',
+    m6h: 'Чотири мови', m6p: 'Польська, українська, англійська й німецька. Кошторис для клієнта може бути іншою мовою, ніж програма.',
     m7h: 'Візитка в інтернеті', m7p: 'Безкоштовна сторінка вашої фірми за адресою floorsio.pl/m/…: телефон, e-mail, логотип і до 5 фото робіт. Посилання вставите в оголошення або надішлете клієнтові.',
     m8h: 'Без облікового запису, також офлайн', m8p: 'На Android почнете без реєстрації. Через 7 днів створіть безкоштовний обліковий запис – замовлення перейдуть на нього – або залишайтеся в офлайн-режимі: без облікового запису й обмеження в днях, без синхронізації, з паролем.',
     priceH: 'Безкоштовно й з усім', priceSub: 'Без абонемента, без пробного періоду й без реклами.',
@@ -547,10 +549,10 @@ var T = {
     moreH: 'The rest of the job, too',
     m1h: 'Schedule', m1p: 'Surveys and installations in a calendar, added to your phone calendar with the address, client phone and floor area.',
     m2h: 'Doors', m2p: 'Measure door openings and get a ready order for the wholesaler.',
-    m3h: 'Handover report', m3p: 'A PDF sign-off of the work, sent to the client right after installation.',
+    m9h: 'Client contract', m9p: 'You choose the points and save your own template. Sign on the screen or on the printout.', m3h: 'Handover report', m3p: 'A PDF sign-off of the work, sent to the client right after installation.',
     m4h: 'Photos and notes', m4p: 'Before and after photos with the job, notes also by voice.',
     m5h: 'Phone and computer', m5p: 'The same jobs on your phone and in the browser on your computer – one account.',
-    m6h: 'Three languages', m6p: 'Polish, Ukrainian and English. The client quote can be in a different language from the app.',
+    m6h: 'Four languages', m6p: 'Polish, Ukrainian, English and German. The client quote can be in a different language from the app.',
     m7h: 'Online business card', m7p: 'A free page for your company at floorsio.pl/m/…: phone, e-mail, logo and up to 5 project photos. Paste the link into your ads or send it to clients.',
     m8h: 'No account, offline too', m8p: 'On Android you can start without signing up. After 7 days create a free account – your jobs move to it – or stay in offline mode: no account, no day limit, no sync, protected by a password.',
     priceH: 'Free, with everything', priceSub: 'No subscription, no trial period and no ads.',
@@ -607,6 +609,10 @@ function showApk() {
 }
 document.querySelectorAll('.js-film').forEach(function (v) {
   var b = v.parentNode.querySelector('.js-film-play');
+  if (window.matchMedia('(max-width: 819px)').matches) { // na telefonie ten sam film w pionie
+    v.width = 720; v.height = 1280;
+    v.poster = v.getAttribute('poster').replace('poziom', 'pion'); v.src = v.getAttribute('src').replace('poziom', 'pion');
+  }
   b.addEventListener('click', function () { v.play(); });
   v.addEventListener('play', function () { b.hidden = true; });
   v.addEventListener('ended', function () { b.hidden = false; });

@@ -37,12 +37,14 @@ import { checklistSheet } from './tools.js';
 import { cutPlanScreen } from './cutplan.js';
 import { renderJob, projectDates, STATUS } from './jobTab.js';
 import { protocolScreen } from './protocol.js';
+import { contractScreen } from './contract.js';
 import { deleteProjectPhotos } from './photos.js';
 import { ensurePlaced, sharedWalls } from './place.js';
 import { isDark, onTheme } from './theme.js';
 import { onMeasure, bleAvailable, bleQuick, ble, onBle } from './measure.js';
 import { ApartmentEditor, autoArrange, linkOpenings } from './apartment.js';
 import { syncDot } from './account.js';
+import { projectTour, askReview } from './help.js';
 import { t, T, tr } from './i18n.js';
 
 /** Podgląd wyceny dla montera: co, ile i za ile + suma całości (bez wysyłania gdziekolwiek). */
@@ -139,7 +141,7 @@ export function projectScreen(app, pid, initial = {}) {
   chips.addEventListener('scroll', chipsEdge, { passive: true });
   function renderNav() {
     nav.innerHTML = '';
-    for (const [k, label, ic] of TABS) nav.append(h('button', { class: k === tab ? 'on' : '', onclick: () => setTab(k) }, icon(ic), h('span', {}, label)));
+    for (const [k, label, ic] of TABS) nav.append(h('button', { 'data-tab': k, class: k === tab ? 'on' : '', onclick: () => setTab(k) }, icon(ic), h('span', {}, label)));
   }
   function selectRoom(r) { room = r; stale3d = true; if (tab === 'plan') planMode = 'room'; updateChips(); setTab(tab, true); }
   const tabOffs = [];
@@ -1501,7 +1503,7 @@ export function projectScreen(app, pid, initial = {}) {
       field(t("Telefon"), textInput(c.phone, (v) => { c.phone = v; store.touch(project); }, '', 'tel')),
       field(t("E-mail"), textInput(c.email, (v) => { c.email = v; store.touch(project); }, '', 'email')),
       field(t("Adres inwestycji"), textInput(c.address, (v) => { c.address = v; store.touch(project); })),
-      field(t("Status"), selectInput(Object.entries(STATUS), project.status, (v) => { project.status = v; store.touch(project); })),
+      field(t("Status"), selectInput(Object.entries(STATUS), project.status, (v) => { project.status = v; store.touch(project); if (v === 'zakonczone') askReview(); })),
       field(t("Termin montażu"), h('input', { type: 'date', value: projectDates(project).start || '', onchange: (e) => { projectDates(project).start = e.target.value; project.date = e.target.value; store.touch(project); } })),
       field(t("Notatki"), h('textarea', { rows: 3, onchange: (e) => { project.notes = e.target.value; store.touch(project); } }, project.notes || '')),
       c.phone ? h('a', { class: 'btn block', href: `tel:${c.phone.replace(/[^\d+]/g, '')}` }, ...icLabel('phone', t("Zadzwoń do klienta"))) : null);
@@ -1512,6 +1514,7 @@ export function projectScreen(app, pid, initial = {}) {
       h('button', { onclick: () => { s.close(); clientSheet(); } }, icon('person'), t("Dane klienta i zlecenia")),
       h('button', { onclick: () => { s.close(); checklistSheet(project); } }, icon('list'), t("Checklista montera")),
       h('button', { onclick: () => { s.close(); app.push(cutPlanScreen(app, project, room)); } }, icon('floor'), t("Plan cięć – {0}", room.name)),
+      h('button', { onclick: () => { s.close(); app.push(contractScreen(app, project)); } }, icon('sign'), t("Umowa z klientem")),
       h('button', { onclick: () => { s.close(); app.push(protocolScreen(app, project)); } }, icon('pencil'), t("Protokół odbioru z podpisem")),
       h('button', { onclick: () => { s.close(); app.push(doorsOrderScreen(app, project)); } }, icon('door'), t("Drzwi do zamówienia")),
       h('button', { onclick: () => { s.close(); shareText(t("Lista materiałów"), shoppingText(project)); } }, icon('share'), t("Udostępnij listę zakupów")),
@@ -1537,6 +1540,7 @@ export function projectScreen(app, pid, initial = {}) {
     el,
     destroy() { cleanupTab(); if (view3d) { view3d.dispose(); view3d = null; } if (offTheme3d) offTheme3d(); },
     onShow() { updateChips(); if (tab === 'job') setTab('job', true); },
+    startTour() { projectTour(setTab, (k) => nav.querySelector(`[data-tab="${k}"]`)); },
   };
 }
 

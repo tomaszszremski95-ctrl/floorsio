@@ -792,7 +792,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface
         public void setLanguage(String lang) {
-            String l = "uk".equals(lang) || "en".equals(lang) ? lang : "pl";
+            String l = "uk".equals(lang) || "en".equals(lang) || "de".equals(lang) ? lang : "pl";
             Tr.lang = l;
             getSharedPreferences("floorio", MODE_PRIVATE).edit().putString("lang", l).apply();
         }
@@ -824,6 +824,18 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> { if (storeUpdates != null) storeUpdates.checkNow(); });
         }
 
+        /** „Oceń w Sklepie Play”: otwiera stronę aplikacji w sklepie. */
+        @JavascriptInterface
+        public void openStorePage() {
+            runOnUiThread(() -> { if (storeUpdates != null) storeUpdates.openPage(); });
+        }
+
+        /** Okno oceny Google Play po zakończonym zleceniu (o pokazaniu decyduje sklep; APK ze strony: nic). */
+        @JavascriptInterface
+        public void askReview() {
+            runOnUiThread(() -> { if (storeUpdates != null) storeUpdates.askReview(); });
+        }
+
         /** Krótka wibracja przy dotknięciu (respektuje ustawienia systemu). */
         @JavascriptInterface
         public void haptic(String kind) {
@@ -853,7 +865,7 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
                 i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "uk".equals(Tr.lang) ? "uk-UA" : "en".equals(Tr.lang) ? "en-GB" : "pl-PL");
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "uk".equals(Tr.lang) ? "uk-UA" : "en".equals(Tr.lang) ? "en-GB" : "de".equals(Tr.lang) ? "de-DE" : "pl-PL");
                 i.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5);
                 i.putExtra(RecognizerIntent.EXTRA_PROMPT, prompt == null ? "Powiedz wymiar" : prompt);
                 try {

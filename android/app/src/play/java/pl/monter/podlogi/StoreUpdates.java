@@ -12,6 +12,8 @@ import com.google.android.play.core.install.InstallStateUpdatedListener;
 import com.google.android.play.core.install.model.AppUpdateType;
 import com.google.android.play.core.install.model.InstallStatus;
 import com.google.android.play.core.install.model.UpdateAvailability;
+import com.google.android.play.core.review.ReviewManager;
+import com.google.android.play.core.review.ReviewManagerFactory;
 
 /**
  * Wersja ze Sklepu Play: gdy w sklepie jest nowsza wersja, od razu pokazujemy okno Google Play „Dostępna aktualizacja”
@@ -70,9 +72,17 @@ final class StoreUpdates {
                 });
     }
 
+    void openPage() { openStore(null); }
+
+    /** Okno oceny (Play In-App Review). Sklep sam pilnuje limitu i nie mówi, czy okno się pokazało. */
+    void askReview() {
+        ReviewManager rm = ReviewManagerFactory.create(act);
+        rm.requestReviewFlow().addOnSuccessListener((info) -> { if (!act.isFinishing()) rm.launchReviewFlow(act, info); });
+    }
+
     private void openStore(String msg) {
         act.runOnUiThread(() -> {
-            android.widget.Toast.makeText(act, msg, android.widget.Toast.LENGTH_LONG).show();
+            if (msg != null) android.widget.Toast.makeText(act, msg, android.widget.Toast.LENGTH_LONG).show();
             String id = act.getPackageName();
             try {
                 act.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=" + id)));

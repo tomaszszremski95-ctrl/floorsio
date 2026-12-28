@@ -11,7 +11,19 @@ import d9 from './d9.js';
 import d10 from './d10.js';
 import d11 from './d11.js';
 import d12 from './d12.js';
+import d13 from './d13.js';
+import d14 from './d14.js'; // od tego pliku wpisy mają 4 kolumny: [pl, uk, en, de]
+// niemiecki dla d1–d13: osobne pliki [polski, Deutsch]
+import g1 from './de/p1.js';
+import g2 from './de/p2.js';
+import g3 from './de/p3.js';
+import g4 from './de/p4.js';
+import g5 from './de/p5.js';
+import g6 from './de/p6.js';
 
 export const uk = {};
 export const en = {};
-for (const [pl, u, e] of [...d1, ...d2, ...d3, ...d4, ...d5, ...d6, ...d7, ...d8, ...d9, ...d10, ...d11, ...d12]) { uk[pl] = u; en[pl] = e; }
+export const de = {};
+for (const [pl, u, e] of [...d1, ...d2, ...d3, ...d4, ...d5, ...d6, ...d7, ...d8, ...d9, ...d10, ...d11, ...d12, ...d13, ...d14]) { uk[pl] = u; en[pl] = e; }
+for (const [pl, d] of [...g1, ...g2, ...g3, ...g4, ...g5, ...g6]) de[pl] = d;
+for (const [pl, , , d] of d14) de[pl] = d;

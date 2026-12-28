@@ -35,4 +35,7 @@ export default [
   ["Ceny w: {0}","Ціни в: {0}","Prices in: {0}"],
   ["Zmiana waluty nie przelicza kwot – wpisz swoje stawki w nowej walucie.","Зміна валюти не перераховує суми – введіть свої ставки в новій валюті.","Changing the currency does not convert amounts – enter your rates in the new currency."],
   ["Na stronie pokażą się jako „od … {0}”. Wpisz ceny, jakie podajesz klientom. Cennik możesz pominąć.","На сторінці будуть як «від … {0}». Вкажіть ціни, які називаєте клієнтам. Цінник можна пропустити.","They show on the page as “from … {0}”. Enter the prices you tell customers. You can skip the price list."],
+  ["Przykładowe zlecenie","Приклад замовлення","Sample job"],
+  ["To przykład do obejrzenia. Możesz wszystko zmieniać, ale zmiany znikną po zamknięciu karty.","Це приклад для перегляду. Можна змінювати все, але зміни зникнуть після закриття вкладки.","This is a sample to look around. Change anything you like, but the changes disappear when you close the tab."],
+  ["To przykład – zmiany znikną po zamknięciu karty.","Це приклад – зміни зникнуть після закриття вкладки.","This is a sample – changes disappear when you close the tab."],
 ];

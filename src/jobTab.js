@@ -5,9 +5,11 @@ import { h, icon, field, selectInput, toast } from './ui.js';
 import { area, fmt } from './geom.js';
 import { roomLayout } from './materials.js';
 import { openExternal, addCalendarEvent, isAndroid } from './bridge.js';
+import { askReview } from './help.js';
 import { photoGallery } from './photos.js';
 import { cutPlanScreen } from './cutplan.js';
 import { protocolScreen, protoNumber } from './protocol.js';
+import { contractScreen, contractState, contractNumber } from './contract.js';
 import { checklistSheet } from './tools.js';
 import { t, T, LOC } from './i18n.js';
 
@@ -59,7 +61,7 @@ export function renderJob(c, { app, project, clientSheet, refreshHeader }) {
     !cl.phone && !cl.address ? h('div', { class: 'muted small' }, t("Uzupełnij telefon i adres, aby dzwonić i nawigować jednym dotknięciem.")) : null));
 
   // ---- terminy
-  const statusSel = selectInput(Object.entries(STATUS), project.status, (v) => { project.status = v; save(); refreshHeader && refreshHeader(); });
+  const statusSel = selectInput(Object.entries(STATUS), project.status, (v) => { project.status = v; save(); refreshHeader && refreshHeader(); if (v === 'zakonczone') askReview(); });
   const dateRow = (label, key, type, mkEvent) => {
     const inp = h('input', { type, value: dates[key] || '' });
     inp.addEventListener('change', () => {
@@ -87,6 +89,15 @@ export function renderJob(c, { app, project, clientSheet, refreshHeader }) {
   endInp = end.inp;
   wrap.append(h('div', { class: 'card form' }, h('div', { class: 'label' }, t("Status i terminy")), field(t("Status"), statusSel), survey.row, h('div', { class: 'row2 dates2' }, start.row, end.row),
     h('div', { class: 'muted small' }, t("Przycisk z kalendarzem otwiera kalendarz telefonu z wypełnionym wydarzeniem (adres, telefon klienta, metraż)."))));
+
+  // ---- umowa
+  const cs = contractState(project);
+  wrap.append(h('div', { class: 'card' },
+    h('div', { class: 'row-between' },
+      h('div', {}, h('div', { class: 'label' }, t("Umowa z klientem")),
+        h('b', {}, cs === 'signed' ? t("Podpisana ✓ {0}", contractNumber(project)) : cs === 'part' ? t("Brakuje jednego podpisu") : cs === 'draft' ? t("W przygotowaniu") : t("Jeszcze nie ma umowy")),
+        h('div', { class: 'muted small' }, t("Sam wybierasz punkty umowy. Zakres i cena są z wyceny, podpisy na ekranie albo na wydruku."))),
+      h('button', { class: `btn ${cs === 'none' ? 'primary' : ''}`, onclick: () => app.push(contractScreen(app, project)) }, cs === 'none' ? t("Utwórz") : t("Otwórz")))));
 
   // ---- postęp montażu
   const prog = h('div', { class: 'card' }, h('div', { class: 'row-between' }, h('div', { class: 'label' }, t("Montaż – plan cięć i postęp")),

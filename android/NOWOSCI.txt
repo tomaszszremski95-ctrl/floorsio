@@ -1,2 +1,4 @@
-Waluta wycen i cennika wizytówki: zł, €, £, ₴ albo $
-Przy walucie innej niż złotówki wycena podpowiada stawki VAT z UE i Wielkiej Brytanii
+Przewodnik po aplikacji przy pierwszym uruchomieniu (wrócisz do niego w Ustawieniach)
+Nowa karta „Pomoc i opinie”: poradnik, zgłoszenie uwagi, polecenie aplikacji znajomym
+Aplikacja i dokumenty dla klienta także po niemiecku
+Umowa z klientem do podpisu w telefonie

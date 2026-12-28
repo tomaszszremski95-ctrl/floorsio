@@ -667,7 +667,7 @@ const VT = {
     tips: ['Measure the rooms – the square metres add up automatically.', 'Lay out the floor and see how many panels to buy.', 'Prepare a quote and a handover report for your client.'],
     ign: 'If this wasn’t you, just ignore this email.', ignP: 'If this wasn’t you, ignore this email and the account will disappear on its own.', q: 'Questions? Write to', auto: 'This email was sent automatically.' },
 };
-export const mailLang = (l) => (VT[l] ? l : 'pl');
+export const mailLang = (l) => (VT[l] ? l : l === 'de' ? 'en' : 'pl'); // niemiecka aplikacja: e-maile po angielsku
 /** Treść e-maila z linkiem potwierdzającym: { subject, text, html }. welcome – zaraz po rejestracji; pending – konto czeka na potwierdzenie. */
 export function verifyMail({ lang = 'pl', name = '', login, link, welcome = true, pending = false, site, contact }) {
   const T = VT[mailLang(lang)];

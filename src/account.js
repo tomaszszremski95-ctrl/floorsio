@@ -217,8 +217,9 @@ const GUEST_DAYS = 7;
 const AUTH_MODE = 'floorio-auth-mode'; // sessionStorage: z aplikacji bez konta do ekranu logowania ('login' | 'register')
 const guestAllowed = () => IS_APK || localStorage.getItem('floorio-guest-test') === '1';
 let guestOn = false;
+let demoOn = false; // przykład ze strony (/app/#demo), patrz startDemo
 let justRegistered = false;
-export const isGuest = () => guestOn;
+export const isGuest = () => guestOn || demoOn;
 const guestRec = () => readLS(GUEST);
 /** Pełne dni, które zostały bez konta (0 = czas minął). */
 export function guestDaysLeft() {
@@ -248,6 +249,28 @@ function startGuest() {
     if (isOffline() && hiddenAt && Date.now() - hiddenAt >= LOCK_AFTER) lockNow();
   });
   return null;
+}
+
+// ===================== PRZYKŁAD ZE STRONY (www, /app/#demo) =====================
+// Link „Zobacz gotowe przykładowe zlecenie – bez konta”: bez logowania, dane tylko w pamięci karty. Nic nie zapisujemy
+// i nic nie wysyłamy. Zapamiętane konto w tej przeglądarce zostaje nietknięte – działa po wejściu na /app/.
+export const DEMO_HASH = '#demo';
+export const isDemo = () => demoOn;
+function startDemo() {
+  sess = null; demoOn = true; // tylko w pamięci: bez saveSess()
+  store.open(null);
+  store.onSaved = null;
+  sync.status = 'guest'; notify();
+  // powrót strzałką „wstecz”: przeglądarka przywraca zamrożoną kartę ze zmianami – zaczynamy przykład od nowa
+  window.addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+  return null;
+}
+function demoSheet() {
+  const s = sheet(t("Przykładowe zlecenie"), h('div', { class: 'form account-menu' },
+    h('p', {}, t("To przykład do obejrzenia. Możesz wszystko zmieniać, ale zmiany znikną po zamknięciu karty.")),
+    h('button', { class: 'btn block primary', onclick: () => { s.close(); guestAuth('register'); } }, ...icLabel('user', t("Załóż darmowe konto"))),
+    h('button', { class: 'btn block', onclick: () => { s.close(); guestAuth('login'); } }, t("Mam konto – zaloguj się"))));
+  return s;
 }
 
 // ===================== TRYB OFFLINE (APK, bez konta na stałe) =====================
@@ -413,6 +436,7 @@ function offlinePasswordDlg() {
 /** Z aplikacji bez konta: ekran rejestracji / logowania (dane zostają w telefonie i przechodzą na konto). */
 export function guestAuth(mode = 'register') {
   store.save(true);
+  if (demoOn) clearHash(); // z przykładu do ekranu konta, a nie znowu do przykładu
   try { sessionStorage.setItem(AUTH_MODE, mode); } catch { /* brak */ }
   location.reload();
 }
@@ -455,6 +479,8 @@ export function guestSheet(app) {
 }
 /** Dyskretny pasek na ekranie głównym (null, gdy jest konto albo wybrano tryb offline). */
 export function guestBanner() {
+  if (demoOn) return h('button', { class: 'guest-strip', type: 'button', onclick: () => demoSheet() }, icon('cloud'),
+    h('span', {}, t("To przykład – zmiany znikną po zamknięciu karty.")), h('b', {}, t("Załóż konto")));
   if (!guestOn || isOffline()) return null;
   const left = guestDaysLeft();
   const urgent = left <= 2;
@@ -466,6 +492,11 @@ export function guestBanner() {
 }
 /** Karta w Ustawieniach zamiast „Konto”. */
 function guestCard() {
+  if (demoOn) return h('div', { class: 'card account-card', id: 'account' }, h('h3', {}, t("Konto")),
+    h('p', { class: 'small' }, t("To przykład do obejrzenia. Możesz wszystko zmieniać, ale zmiany znikną po zamknięciu karty.")),
+    h('div', { class: 'btn-row' },
+      h('button', { class: 'btn small primary', onclick: () => guestAuth('register') }, ...icLabel('user', t("Załóż darmowe konto"))),
+      h('button', { class: 'btn small', onclick: () => guestAuth('login') }, t("Mam konto – zaloguj się"))));
   const left = guestDaysLeft();
   const off = isOffline();
   return h('div', { class: 'card account-card', id: 'account' },
@@ -508,6 +539,7 @@ async function endEphemeral() {
 }
 
 export async function boot(root) {
+  if (!IS_APK && location.hash === DEMO_HASH) return startDemo();
   sessionStorage.removeItem('monter-admin-view'); // dawny podgląd cudzego konta – już nie istnieje
   if (ephemeralEnded) { ephemeralEnded = false; await endEphemeral().catch(() => {}); }
   if (!sess?.token) {
@@ -849,6 +881,7 @@ async function verifyScreen(root) {
 // ===================== KARTA KONTA (Ustawienia) =====================
 const fmtDT = (s) => (s ? new Date(s).toLocaleString(LOC(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 export function syncText() {
+  if (demoOn) return t("To przykład – zmiany znikną po zamknięciu karty.");
   if (guestOn) return isOffline() ? t("● Tryb offline – bez synchronizacji, zlecenia są tylko w tym telefonie") : t("● Bez konta – zlecenia są tylko w tym telefonie");
   if (sync.status === 'sending') return t("⟳ Wysyłanie zmian…");
   if (sync.status === 'offline') return sync.dirty ? t("● Brak internetu – zmiany są w telefonie, wyślą się później") : t("● Brak internetu – pracujesz na danych z telefonu");
@@ -860,7 +893,7 @@ export function syncText() {
 }
 /** Kropka stanu synchronizacji (nagłówek): zielona – zapisane, pomarańczowa – czeka/wysyła, szara – offline, czerwona – błąd. */
 export function syncDot() {
-  const el = h('button', { class: 'sync-dot', type: 'button', 'aria-label': t("Stan zapisu na koncie"), onclick: (e) => { e.stopPropagation(); if (guestOn) { guestSheet(); return; } toast(syncText(), 3200); if (sync.dirty && navigator.onLine) push(); } }, h('i'));
+  const el = h('button', { class: 'sync-dot', type: 'button', 'aria-label': t("Stan zapisu na koncie"), onclick: (e) => { e.stopPropagation(); if (demoOn) { demoSheet(); return; } if (guestOn) { guestSheet(); return; } toast(syncText(), 3200); if (sync.dirty && navigator.onLine) push(); } }, h('i'));
   updDot(el);
   // słaba referencja – kropka z zamkniętego ekranu nie trzyma się w pamięci
   const ref = new WeakRef(el);
@@ -868,14 +901,14 @@ export function syncDot() {
   return el;
 }
 function updDot(el) {
-  el.dataset.st = guestOn ? 'off' : sync.status === 'sending' ? 'busy' : sync.status === 'offline' ? 'off' : sync.status === 'auth' || sync.status === 'error' ? 'err' : sync.status === 'verify' || sync.dirty ? 'wait' : 'ok';
+  el.dataset.st = isGuest() ? 'off' : sync.status === 'sending' ? 'busy' : sync.status === 'offline' ? 'off' : sync.status === 'auth' || sync.status === 'error' ? 'err' : sync.status === 'verify' || sync.dirty ? 'wait' : 'ok';
   el.title = syncText();
 }
 
 // ===================== AKTUALIZACJE APLIKACJI (APK) =====================
 const appVersion = () => { try { return +(window.AndroidBridge?.getVersionCode?.() || 0); } catch { return 0; } };
 /** Skąd jest aplikacja: 'play' – ze Sklepu Google Play (aktualizuje ją sklep), 'direct' – plik APK ze strony. */
-const appStore = () => { try { return String(window.AndroidBridge?.store?.() || 'direct'); } catch { return 'direct'; } };
+export const appStore = () => { try { return String(window.AndroidBridge?.store?.() || 'direct'); } catch { return 'direct'; } };
 export async function checkUpdate(manual = false) {
   if (!IS_APK) { if (manual) toast(t("Wersja w przeglądarce aktualizuje się sama.")); return; }
   if (appStore() === 'play') {
@@ -917,7 +950,7 @@ export async function downloadApkLink() {
 }
 
 export function accountCard(app) {
-  if (guestOn) return guestCard();
+  if (isGuest()) return guestCard();
   const u = currentUser();
   const st = h('div', { class: 'muted small sync-line' }, syncText());
   const off = onSync(() => { st.textContent = syncText(); if (!st.isConnected) off(); });
@@ -989,6 +1022,7 @@ export function donateCard() {
 
 /** Menu konta z ekranu głównego: kto jest zalogowany, wylogowanie, ustawienia konta. */
 export function accountMenu(app) {
+  if (demoOn) return demoSheet();
   if (guestOn) return guestSheet(app);
   const u = currentUser();
   const s = sheet(u.name || u.login, h('div', { class: 'form account-menu' },

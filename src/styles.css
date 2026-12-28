@@ -232,6 +232,18 @@ input[type=range] { width: 100%; accent-color: var(--acc); }
 .walls-list { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 .wall-row { display: grid; grid-template-columns: 34px 1fr auto 100px 76px 36px; gap: 6px; align-items: center; }
 .wall-row select, .wall-row input { padding: 8px 6px; font-size: calc(15.5px * var(--fs)); }
+/* telefon: dwa wiersze na ścianę – długość na całą szerokość, pod nią skręt i kąt */
+@media (max-width: 560px) {
+  .walls-list { gap: 14px; }
+  .wall-row { grid-template-columns: 28px auto minmax(0, 1fr) 60px 36px; }
+  .wall-row > * { min-width: 0; grid-row: 2; }
+  .wall-row > :nth-child(1) { grid-area: 1 / 1; }
+  .wall-row > :nth-child(2) { grid-area: 1 / 2 / 2 / 5; }
+  .wall-row > :nth-child(3) { grid-column: 2; }
+  .wall-row > :nth-child(4) { grid-column: 3; }
+  .wall-row > :nth-child(5) { grid-column: 4 / 6; }
+  .wall-row > :nth-child(6) { grid-area: 1 / 5; }
+}
 .furn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
 .furn { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 12px; padding: 10px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: calc(13.5px * var(--fs)); font-weight: 600; cursor: pointer; text-align: center; }
 .furn small { color: var(--ink2); font-weight: 400; }
@@ -867,3 +879,33 @@ input.mono { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; le
 .auth-guest p { margin: 8px 0 0; }
 .auth-or { display: flex; align-items: center; gap: 10px; margin: 14px 0 4px; color: var(--ink2); font-size: calc(13px * var(--fs)); }
 .auth-or::before, .auth-or::after { content: ''; flex: 1; height: 1px; background: var(--line, rgba(128,128,128,.3)); }
+/* umowa z klientem */
+.ct-sec > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; min-height: 32px; list-style: none; }
+.ct-sec > summary::-webkit-details-marker { display: none; }
+.ct-sec > summary::after { content: '›'; font-size: 22px; line-height: 1; color: var(--ink2); transition: transform .15s; }
+.ct-sec > summary > b { flex: 1; } .ct-sec[open] > summary::after { transform: rotate(90deg); }
+.ct-point { border-top: 1px solid var(--line); padding: 8px 0; } .ct-sec > summary + .ct-point { margin-top: 8px; }
+.ct-req { display: block; padding: 6px 0; font-size: calc(15px * var(--fs)); }
+.ct-hint { margin: 2px 0 6px; }
+.ct-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 6px 0 8px; align-items: end; } .ct-fields > * { min-width: 0; }
+.ct-text { background: var(--surface2); border-radius: 10px; padding: 9px 11px; font-size: calc(14px * var(--fs)); line-height: 1.4; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.ct-text .btn { display: flex; margin: 6px 0 0 -8px; }
+.ct-own { display: flex; align-items: flex-start; gap: 4px; } .ct-own > span { flex: 1; min-width: 0; padding-top: 8px; white-space: pre-line; overflow-wrap: anywhere; }
+.ct-warn { border-left: 4px solid var(--acc); }
+button.sig-box { width: 100%; padding: 0; font: inherit; }
+.ct-doc { font-size: calc(14.5px * var(--fs)); line-height: 1.45; user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; }
+.ct-doc-top { text-align: center; margin-bottom: 12px; } .ct-doc-top b { font-size: calc(18px * var(--fs)); }
+.ct-doc-par { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .ct-doc-par small { color: var(--ink2); } .ct-doc-par > div { min-width: 0; }
+.ct-doc h4 { text-transform: none; letter-spacing: 0; color: var(--ink); } .ct-doc ol { margin: 0; padding-left: 22px; } .ct-doc ul { margin: 4px 0; padding-left: 16px; } .ct-doc li { margin-bottom: 5px; white-space: pre-line; }
+.ct-doc-box { border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; margin-top: 12px; white-space: pre-line; }
+
+/* ===== przewodnik (dymki) i karta pomocy ===== */
+.tour { position: fixed; inset: 0; z-index: 900; }
+.tour.no-target { background: rgba(20, 16, 12, .62); }
+.tour.no-target .tour-hole { display: none; }
+.tour-hole { position: fixed; border-radius: 16px; outline: 3px solid var(--acc); box-shadow: 0 0 0 9999px rgba(20, 16, 12, .62); pointer-events: none; }
+.tour-tip { position: fixed; width: min(340px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow-y: auto; background: var(--card); color: var(--ink); border-radius: 16px; padding: 14px 16px; box-shadow: var(--sh); outline: none; }
+.tour-tip b { display: block; font-size: calc(17px * var(--fs)); margin: 2px 0 4px; } .tour-tip p { margin: 0 0 12px; }
+.tour-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; } .tour-acts .btn:first-child:not(.primary) { margin-right: auto; }
+.help-list { display: grid; gap: 8px; } .help-list .btn { margin: 0; }
+@media (min-width: 640px) { .help-list { grid-template-columns: 1fr 1fr; } }

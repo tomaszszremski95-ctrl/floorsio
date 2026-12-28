@@ -68,7 +68,7 @@ export function canvasToBlob(canvas, type = 'image/png', q = 0.92) {
 
 /** Stopka „Przygotowano w Floorsio” – na każdym dokumencie PDF, bez wyłącznika (styl w linii: działa też w dokumentach bez DOC_CSS). */
 export function madeLine() {
-  const path = { uk: 'uk/', en: 'en/' }[curLang()] || '';
+  const path = { uk: 'uk/', en: 'en/', de: 'en/' }[curLang()] || '';
   const st = 'margin-top:28px;padding-top:6px;border-top:1px solid #eee;color:#999;font-size:9px;text-align:center';
   return `<div class="made" style="${st}">${t("Przygotowano w Floorsio – darmowej aplikacji dla montażystów podłóg i drzwi")} · <a href="https://floorsio.pl/${path}?ref=pdf" style="color:#999;text-decoration:none">floorsio.pl</a></div>`;
 }

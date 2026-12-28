@@ -193,7 +193,7 @@ function buildSiteLangs(out, extra = []) {
     h = h.replace(/<[^>]*\bdata-t-aria="(\w+)"[^>]*>/g, (m, k) => (need(k) == null ? m : m.replace(/\baria-label="[^"]*"/, `aria-label="${attr(d[k])}"`).replace(/\btitle="[^"]*"/, `title="${attr(d[k])}"`)));
     // zrzuty ekranu i film w tym języku, zaznaczony język w przełączniku
     h = h.replace(/\/img\/pl-(\w+)\.webp/g, `/img/${l}-$1.webp`);
-    h = h.replace(/Floorsio-web-pl\.(webp|mp4)/g, `Floorsio-web-${l}.$1`).replace(/(class="js-film"[^>]*data-l=")pl"/, `$1${l}"`);
+    h = h.replace(/Floorsio-www-poziom-pl\.(webp|mp4)/g, `Floorsio-www-poziom-${l}.$1`).replace(/(class="js-film"[^>]*data-l=")pl"/, `$1${l}"`);
     h = h.replace(/(<a href="[^"]*" hreflang="\w+" lang="\w+" data-lang="(\w+)")( aria-current="page")?>/g, (_, a, dl) => `${a}${dl === l ? ' aria-current="page"' : ''}>`);
     // tekst bez tłumaczenia zostałby po polsku – lepiej przerwać budowanie
     const left = [...h.matchAll(/data-t(?:-html|-alt|-aria)?="(\w+)"/g)].map((x) => x[1]).filter((k) => d[k] == null);

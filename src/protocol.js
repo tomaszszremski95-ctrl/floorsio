@@ -6,6 +6,7 @@ import { DOC_CSS, companyBlock, clientBlock, madeWith } from './docs.js';
 import { printHtml, vibrate } from './bridge.js';
 import { listPhotos, docImage, PHOTO_TAGS } from './photos.js';
 import { fmt } from './geom.js';
+import { askReview } from './help.js';
 import { t, T, LOC, curLang, withDoc } from './i18n.js';
 
 const CHECKS = [
@@ -178,7 +179,7 @@ export function protocolScreen(app, project) {
         project.status !== 'zakonczone' ? h('button', {
           class: 'btn', onclick: async (e) => {
             if (!pr.sigClient) { if (!(await confirmDlg(t("Brak podpisu zamawiającego. Mimo to oznaczyć zlecenie jako zakończone?")))) return; }
-            project.status = 'zakonczone'; save(); toast(t("Zlecenie oznaczone jako zakończone")); e.target.remove();
+            project.status = 'zakonczone'; save(); toast(t("Zlecenie oznaczone jako zakończone")); e.target.remove(); askReview();
           },
         }, t("✓ Oznacz zlecenie jako zakończone")) : null),
       h('p', { class: 'muted small' }, t("Drukuj i Zapisz PDF otwierają systemowe okno drukowania – wybierz drukarkę albo „Zapisz jako PDF”.")))));

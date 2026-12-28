@@ -206,7 +206,7 @@ class Store {
     const p = JSON.parse(JSON.stringify(src));
     p.id = uid(); p.name = t("{0} (kopia)", src.name); p.created = p.updated = new Date().toISOString();
     reidRooms(p);
-    delete p.protocol;
+    delete p.protocol; delete p.contract;
     for (const r of p.rooms) delete r.install;
     return this.addProject(p);
   }

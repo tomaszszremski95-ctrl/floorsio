@@ -765,13 +765,15 @@ function metAggregate(t, pts) {
 }
 const saveMetrics = () => { try { writeJSON('metrics.json', met); } catch (e) { console.error('metrics:', e.message); } };
 metSample();
+setTimeout(metSample, 6e3).unref(); // po restarcie: drugi pomiar po 6 s, żeby panel nie pokazywał „–” przez pierwszą minutę
 setInterval(metSample, MET_STEP).unref();
 setInterval(saveMetrics, 10 * 60e3).unref();
 const MET_RANGES = { '1h': [3600e3, 'fine', 60e3], '24h': [864e5, 'fine', 5 * 60e3], '7d': [7 * 864e5, 'coarse', MET_AGG], '30d': [30 * 864e5, 'coarse', 2 * 3600e3] };
 /** Dane do wykresów: punkty z wybranego zakresu (zagęszczone do ≤ ~360) + stan teraz. */
 function metrics(range) {
+  const t1 = Date.now();
   const [span, src, bucket] = MET_RANGES[range] || MET_RANGES['24h'];
-  const from = Date.now() - span;
+  const from = t1 - span;
   let pts = met[src].filter((p) => p[0] >= from);
   const base = src === 'fine' ? 60e3 : MET_AGG;
   if (bucket > base) {
@@ -779,7 +781,7 @@ function metrics(range) {
     for (const p of pts) { const k = Math.floor(p[0] / bucket) * bucket; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
     pts = [...groups].map(([k, g]) => metAggregate(k, g));
   }
-  return { range, step: bucket, from, to: Date.now(), points: pts, now: metNow };
+  return { range, step: bucket, from, to: t1, points: pts, now: metNow };
 }
 
 // ---------- zaproszenia ----------
@@ -899,7 +901,7 @@ async function saveProfileReq(u, b) {
   if (phone && !/^\+?[0-9 ()-]{6,30}$/.test(phone)) fail(400, 'Niepoprawny numer telefonu.');
   if (email && !EMAIL_RE.test(email)) fail(400, 'Niepoprawny adres e-mail.');
   if (!phone && !email) fail(400, 'Podaj telefon albo e-mail – klient musi mieć jak się skontaktować.');
-  const lang = ['pl', 'uk', 'en'].includes(b.lang) ? b.lang : 'pl';
+  const lang = ['pl', 'uk', 'en', 'de'].includes(b.lang) ? b.lang : 'pl';
   const currency = PROF_CURRENCIES.includes(b.currency) ? b.currency : 'PLN';
   // opis może mieć akapity: zostawiamy pojedyncze i podwójne przejścia do nowej linii
   const about = String(b.about ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, ' ').replace(/[ \t]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim().slice(0, 800);
@@ -946,6 +948,7 @@ const PROF_L = {
   pl: { about: 'O firmie', svc: 'Usługi i ceny', from: 'od', area: 'Obszar działania', hours: 'Godziny pracy', ask: 'wycena indywidualna', u: { m2: 'zł/m²', mb: 'zł/mb', szt: 'zł/szt.', kpl: 'zł' }, call: 'Zadzwoń', mail: 'Napisz e-mail', works: 'Realizacje', trade: 'Montaż podłóg i drzwi', made: 'Wizytówka z aplikacji Floorsio – darmowej aplikacji dla montażystów podłóg i drzwi', report: 'Zgłoś nadużycie', nf: 'Nie ma takiej wizytówki', nfHint: 'Sprawdź adres albo wróć na stronę Floorsio.' },
   uk: { about: 'Про фірму', svc: 'Послуги й ціни', from: 'від', area: 'Район роботи', hours: 'Години роботи', ask: 'ціна індивідуально', u: { m2: 'зл/м²', mb: 'зл/пог. м', szt: 'зл/шт.', kpl: 'зл' }, call: 'Подзвонити', mail: 'Написати e-mail', works: 'Виконані роботи', trade: 'Монтаж підлоги та дверей', made: 'Візитка з Floorsio – безкоштовного застосунку для майстрів підлоги й дверей', report: 'Поскаржитися', nf: 'Такої візитки немає', nfHint: 'Перевірте адресу або поверніться на сайт Floorsio.' },
   en: { about: 'About us', svc: 'Services and prices', from: 'from', area: 'Service area', hours: 'Opening hours', ask: 'price on request', u: { m2: 'PLN/m²', mb: 'PLN/m', szt: 'PLN/pc', kpl: 'PLN' }, call: 'Call', mail: 'Send an e-mail', works: 'Recent work', trade: 'Floor and door installation', made: 'Business card made with Floorsio – a free app for floor and door installers', report: 'Report abuse', nf: 'No such business card', nfHint: 'Check the address or go back to Floorsio.' },
+  de: { about: 'Über uns', svc: 'Leistungen und Preise', from: 'ab', area: 'Einsatzgebiet', hours: 'Arbeitszeiten', ask: 'Preis auf Anfrage', u: { m2: 'PLN/m²', mb: 'PLN/m', szt: 'PLN/Stk.', kpl: 'PLN' }, call: 'Anrufen', mail: 'E-Mail schreiben', works: 'Referenzen', trade: 'Boden- und Türenmontage', made: 'Visitenkarte aus Floorsio – der kostenlosen App für Boden- und Türenmonteure', report: 'Missbrauch melden', nf: 'Diese Visitenkarte gibt es nicht', nfHint: 'Prüfen Sie die Adresse oder gehen Sie zurück zu Floorsio.' },
 };
 const PROF_HEADERS = { 'Content-Type': 'text/html; charset=utf-8', 'X-Content-Type-Options': 'nosniff',
   'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" };
@@ -960,13 +963,13 @@ footer{margin-top:30px;font-size:13px;color:#8a7f75;text-align:center}footer a{c
 .facts{display:flex;flex-wrap:wrap;gap:10px 28px;margin:16px 4px 0;color:#4d4540}.facts b{display:block;font-size:13px;color:#8a7f75;font-weight:600}
 .about p{margin:0 0 10px}.about p:last-child{margin:0}.svc{width:100%;border-collapse:collapse}.svc td{padding:10px 0;border-bottom:1px solid #f0ebe5;vertical-align:top}
 .svc tr:last-child td{border-bottom:0}.svc .pr{text-align:right;white-space:nowrap;padding-left:14px;color:#4d4540}.svc .pr b{color:#2b2622;font-size:17px}.svc .ask{color:#8a7f75;font-size:14px}`;
-const fmtPrice = (v, lang) => new Intl.NumberFormat(lang === 'en' ? 'en-GB' : lang === 'uk' ? 'uk-UA' : 'pl-PL', { maximumFractionDigits: 2 }).format(v);
+const fmtPrice = (v, lang) => new Intl.NumberFormat(lang === 'en' ? 'en-GB' : lang === 'uk' ? 'uk-UA' : lang === 'de' ? 'de-DE' : 'pl-PL', { maximumFractionDigits: 2 }).format(v);
 // cena usługi na wizytówce: PLN jak dotąd („od 35 zł/m²”), inne waluty ze znakiem („od 35 €/m²”, „from £35/m²”)
-const PROF_UNIT_SUFFIX = { pl: { m2: 'm²', mb: 'mb', szt: 'szt.', kpl: '' }, uk: { m2: 'м²', mb: 'пог. м', szt: 'шт.', kpl: '' }, en: { m2: 'm²', mb: 'm', szt: 'pc', kpl: '' } };
+const PROF_UNIT_SUFFIX = { pl: { m2: 'm²', mb: 'mb', szt: 'szt.', kpl: '' }, uk: { m2: 'м²', mb: 'пог. м', szt: 'шт.', kpl: '' }, en: { m2: 'm²', mb: 'm', szt: 'pc', kpl: '' }, de: { m2: 'm²', mb: 'm', szt: 'Stk.', kpl: '' } };
 function svcPrice(x, p, L) {
   const cur = PROF_CURRENCIES.includes(p.currency) ? p.currency : 'PLN';
   if (cur === 'PLN') return `${esc(L.from)} <b>${esc(fmtPrice(x.price, p.lang))}</b> ${esc(L.u[x.unit] || L.u.kpl)}`;
-  const loc = p.lang === 'en' ? 'en-GB' : p.lang === 'uk' ? 'uk-UA' : 'pl-PL';
+  const loc = p.lang === 'en' ? 'en-GB' : p.lang === 'uk' ? 'uk-UA' : p.lang === 'de' ? 'de-DE' : 'pl-PL';
   const amount = new Intl.NumberFormat(loc, { style: 'currency', currency: cur, currencyDisplay: 'narrowSymbol', minimumFractionDigits: Number.isInteger(x.price) ? 0 : 2, maximumFractionDigits: 2 }).format(x.price);
   const suf = (PROF_UNIT_SUFFIX[p.lang] || PROF_UNIT_SUFFIX.pl)[x.unit] || '';
   return `${esc(L.from)} <b>${esc(amount)}</b>${suf ? `/${esc(suf)}` : ''}`;
@@ -992,7 +995,7 @@ ${p.area || p.hours ? `<div class="facts">${p.area ? `<div><b>${esc(L.area)}</b>
 ${p.about ? `<h2>${esc(L.about)}</h2><div class="card about">${p.about.split(/\n{2,}/).map((para) => `<p>${esc(para).replace(/\n/g, '<br>')}</p>`).join('')}</div>` : ''}
 ${p.services?.length ? `<h2>${esc(L.svc)}</h2><div class="card"><table class="svc">${p.services.map((x) => `<tr><td>${esc(x.name)}</td><td class="pr">${x.price ? svcPrice(x, p, L) : `<span class="ask">${esc(L.ask)}</span>`}</td></tr>`).join('')}</table></div>` : ''}
 ${p.photos.length ? `<h2>${esc(L.works)}</h2><div class="gal">${p.photos.map((f, i) => `<img src="${img(f)}" alt="${esc(`${p.name} – ${L.works} ${i + 1}`)}" loading="${i > 1 ? 'lazy' : 'eager'}">`).join('')}</div>` : ''}
-<footer><a href="https://floorsio.pl/${p.lang === 'pl' ? '' : `${p.lang}/`}?ref=wizytowka">${esc(L.made)}</a><br><a href="mailto:contact@floorsio.pl?subject=${encodeURIComponent(`Wizytówka ${p.slug}`)}">${esc(L.report)}</a></footer>
+<footer><a href="https://floorsio.pl/${p.lang === 'pl' ? '' : p.lang === 'de' ? 'en/' : `${p.lang}/`}?ref=wizytowka">${esc(L.made)}</a><br><a href="mailto:contact@floorsio.pl?subject=${encodeURIComponent(`Wizytówka ${p.slug}`)}">${esc(L.report)}</a></footer>
 </main></body></html>`;
 }
 function profileNotFound(lang = 'pl') {

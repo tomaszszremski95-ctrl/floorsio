@@ -18,10 +18,11 @@ import { scheduleView, nextEvent, ymd } from './schedule.js';
 import { projectDates } from './jobTab.js';
 import { autoArrange } from './apartment.js';
 import { backupOpts, backupToDrive, backupToDownloads, restoreBackup, backupDue, snoozeBackup, lastBackupText } from './backup.js';
-import { boot, accountCard, accountMenu, donateCard, adminPanel, pull, sync, syncDot, checkUpdate, currentUser, LOGO_SVG, guestBanner } from './account.js';
+import { boot, accountCard, accountMenu, donateCard, adminPanel, pull, sync, syncDot, checkUpdate, currentUser, LOGO_SVG, guestBanner, isDemo } from './account.js';
 import { profileCard } from './profile.js';
 import { haptic } from './bridge.js';
 import { feedbackSheet, feedbackFab, adminBell, refreshBell, maybeInstallHint } from './feedback.js';
+import { helpCard, homeTour, maybeHomeTour, closeTour } from './help.js';
 import { rangefinderSheet, ble } from './measure.js';
 import { t, T, LOC, LANGS, uiLang, setUiLang, APP_NAME, APP_VERSION } from './i18n.js';
 
@@ -62,16 +63,20 @@ const app = {
   openProject(id, opts) {
     // tylko jedno zlecenie na stosie
     while (stack.length > 1) { const s = stack.pop(); s.destroy && s.destroy(); s.el.remove(); }
-    app.push(projectScreen(app, id, opts));
+    const scr = projectScreen(app, id, opts);
+    app.push(scr);
+    if (opts?.tour) setTimeout(() => { if (stack[stack.length - 1] === scr) scr.startTour(); }, 500);
   },
   openSettings(section) { app.push(settingsScreen(section)); },
   feedback(page) { feedbackSheet(page); },
+  startTour() { while (stack.length > 1) app.back(); setTimeout(() => homeTour(() => openDemoProject(true)), 350); },
   openTools() { app.push(simpleScreen(t("Narzędzia montera"), toolsScreen(app))); },
   openAdmin() { app.push(simpleScreen(t("Panel administratora"), adminPanel())); },
 };
 
 // Przycisk „wstecz” w Androidzie
 window.__back = () => {
+  if (closeTour()) return true;
   if (closeTopSheet()) return true;
   if (stack.length > 1) { app.back(); return true; }
   return false;
@@ -166,7 +171,7 @@ function homeScreen() {
         h('div', {}, h('small', {}, t("Najbliższy {0}: {1}{2}", nx.kind === 'pomiar' ? t("pomiar") : t("montaż"), when, nx.time ? `, ${nx.time}` : '')), h('b', {}, nx.p.name),
           nx.p.client?.address ? h('small', {}, nx.p.client.address) : null)));
     }
-    if (has && backupDue()) {
+    if (has && !isDemo() && backupDue()) {
       const nudge = h('div', { class: 'backup-nudge' },
         h('span', { class: 'next-ic' }, icon('cloud')),
         h('div', {}, h('b', {}, t("Zrób kopię na Dysku Google")), h('small', {}, lastBackupText())),
@@ -182,7 +187,7 @@ function homeScreen() {
         h('h3', {}, t("Witaj w {0}", APP_NAME)),
         h('p', { class: 'muted' }, t("Narysuj pomieszczenie, dobierz panele i kolor, zobacz w 3D, policz materiał i przygotuj wycenę dla klienta.")),
         h('button', { class: 'btn primary', onclick: () => createProject() }, t("+ Nowe zlecenie")),
-        h('button', { class: 'btn', onclick: () => { const p = demoProject(); store.addProject(p); app.openProject(p.id); countDemo(); } }, t("Otwórz przykładowe mieszkanie"))));
+        h('button', { class: 'btn', onclick: () => openDemoProject() }, t("Otwórz przykładowe mieszkanie"))));
       return;
     }
     if (!ps.length) list.append(h('p', { class: 'muted center' }, t("Brak zleceń dla tego filtra.")));
@@ -225,8 +230,8 @@ function homeScreen() {
       h('div', { class: 'title-wrap' }, h('div', { class: 'title' }, APP_NAME), subEl),
       syncDot(),
       adminBell(),
-      h('button', { class: 'icon-btn', title: t("Narzędzia"), onclick: () => app.openTools() }, icon('tools')),
-      h('button', { class: 'icon-btn', title: t("Ustawienia"), onclick: () => app.openSettings() }, icon('gear')),
+      h('button', { class: 'icon-btn', title: t("Narzędzia"), 'data-tour': 'tools', onclick: () => app.openTools() }, icon('tools')),
+      h('button', { class: 'icon-btn', title: t("Ustawienia"), 'data-tour': 'settings', onclick: () => app.openSettings() }, icon('gear')),
       h('button', { class: 'icon-btn account-btn', title: t("Konto i wylogowanie"), onclick: () => accountMenu(app) }, icon('user'))),
     h('main', { class: 'content' }, h('div', { class: 'scroll pad' }, greet, viewSeg, dash, nextCard, search, filters, list, sched)),
     h('button', { class: 'fab', onclick: () => createProject() }, icon('plus'), h('span', {}, t("Nowe zlecenie"))),
@@ -295,6 +300,14 @@ async function createProject() {
   p.guide = {}; // przewodnik „jak zacząć” w nowym zleceniu
   store.addProject(p);
   app.openProject(p.id);
+}
+
+/** Otwiera przykładowe mieszkanie (to, które już jest na liście, albo nowe); tour – z przewodnikiem po zakładkach. */
+function openDemoProject(tour = false) {
+  const name = t("Przykład: mieszkanie 3-pokojowe");
+  let p = tour ? store.projects.find((x) => x.name === name) : null;
+  if (!p) { p = demoProject(); store.addProject(p); countDemo(); }
+  app.openProject(p.id, tour ? { tour: true } : undefined);
 }
 
 // Przykładowe mieszkanie – pokazuje możliwości aplikacji
@@ -411,6 +424,7 @@ function settingsScreen(section) {
   body.append(
     donateCard(),
     accountCard(app),
+    helpCard(() => app.startTour()),
     h('div', { class: 'card' }, h('h3', {}, `${t("Język")} · Language`),
       field(t("Język aplikacji"), selectInput(LANGS, uiLang(), (v) => { if (v !== uiLang()) setUiLang(v); })),
       field(t("Język dokumentów dla klienta"), selectInput(LANGS, s.docLang || 'pl', (v) => { s.docLang = v; save(); toast(t("Wyceny i protokoły: {0}", LANGS.find((x) => x[0] === v)[1])); })),
@@ -475,7 +489,8 @@ function settingsScreen(section) {
   const sp = document.getElementById('splash');
   if (sp) { sp.classList.add('hide'); setTimeout(() => sp.remove(), 450); }
   setTimeout(() => checkUpdate(), 4000);
-  if (location.hash === '#demo' && !store.projects.length) { const p = demoProject(); store.addProject(p); app.openProject(p.id); countDemo(); }
+  if (isDemo()) { const p = demoProject(); store.addProject(p); app.openProject(p.id); countDemo(); }
+  else maybeHomeTour(() => stack.length === 1 && !store.projects.length, () => openDemoProject(true));
 })();
 // nowsze dane z innego urządzenia – odświeżenie listy zleceń
 const refreshHome = () => { if (stack.length === 1) stack[0].onShow && stack[0].onShow(); };
