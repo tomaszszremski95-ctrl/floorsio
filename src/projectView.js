@@ -8,7 +8,7 @@ import {
 import { PlanEditor } from './plan2d.js';
 import { View3D } from './view3d.js';
 import {
-  PRODUCTS, DECORS, PATTERNS, FLOOR_TYPES, FURNITURE, furnitureDef, productById, decorById, pcsPerPack, DOOR_SIZES, LOCK_TYPES, RULE_NAMES,
+  PRODUCTS, DECORS, PATTERNS, FLOOR_TYPES, FURNITURE, furnitureDef, furnElev, productById, decorById, pcsPerPack, DOOR_SIZES, LOCK_TYPES, RULE_NAMES,
   FLOOR_KINDS, kindOfPattern, productKinds, SIZE_PRESETS, GENERIC_DECORS, isRealDecor, decorAllowed,
 } from './catalog.js';
 import { SKIRTINGS, roomSkirting, skirtingLabel, colorHex, WALL_COLORS, wallColorName, DOOR_DB, doorProducer, doorColors, doorHex, doorStyle } from './finishes.js';
@@ -45,6 +45,7 @@ import { onMeasure, bleAvailable, bleQuick, ble, onBle } from './measure.js';
 import { ApartmentEditor, autoArrange, linkOpenings } from './apartment.js';
 import { syncDot } from './account.js';
 import { projectTour, askReview } from './help.js';
+import { thumbStyle } from './assets.js';
 import { t, T, tr } from './i18n.js';
 
 /** Podgląd wyceny dla montera: co, ile i za ile + suma całości (bez wysyłania gdziekolwiek). */
@@ -708,7 +709,7 @@ export function projectScreen(app, pid, initial = {}) {
           changed('furniture');
           toast(t("Przeciągnij mebel na miejsce – przy ścianie sam się dosunie"));
         },
-      }, h('span', { class: 'furn-sw', style: { background: f.color } }), h('span', {}, f.name), h('small', {}, `${f.w}×${f.d}`)))));
+      }, thumbStyle(f.type) ? h('span', { class: 'furn-th', style: thumbStyle(f.type) }) : h('span', { class: 'furn-sw', style: { background: f.color } }), h('span', {}, f.name), h('small', {}, `${f.w}×${f.d}`)))));
     }
     const s = sheet(t("Dodaj mebel"), body, { wide: true });
   }
@@ -721,6 +722,7 @@ export function projectScreen(app, pid, initial = {}) {
         field(t("Szerokość"), numInput(f.w, (v) => { f.w = Math.max(5, v || 5); upd(); }, { unit: 'cm' })),
         field(t("Głębokość"), numInput(f.d, (v) => { f.d = Math.max(5, v || 5); upd(); }, { unit: 'cm' })),
         field(t("Wysokość"), numInput(f.h ?? def.h, (v) => { f.h = Math.max(1, v || 1); upd(); }, { unit: 'cm' }))),
+      def.elev != null && field(t("Wysokość od podłogi"), numInput(furnElev(f), (v) => { f.elev = Math.max(0, v || 0); upd(); }, { unit: 'cm' })),
       field(t("Obrót"), numInput(f.rot || 0, (v) => { f.rot = ((v || 0) % 360 + 360) % 360; upd(); }, { unit: '°', step: 15 })),
       field(t("Kolor"), h('div', { class: 'color-row' }, colors.map((c) => h('button', { class: `color-dot ${f.color === c ? 'on' : ''}`, style: { background: c }, onclick: (e) => { f.color = c; e.currentTarget.parentNode.querySelectorAll('.color-dot').forEach((x) => x.classList.remove('on')); e.currentTarget.classList.add('on'); upd(); } })))));
     store.snapshot(room);

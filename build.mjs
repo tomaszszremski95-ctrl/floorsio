@@ -33,6 +33,9 @@ await esbuild.build({
   sourcemap: dev ? 'inline' : false,
   format: 'iife',
   target: ['chrome90'],
+  // faktury i części mebli z Blendera (src/assets, skrypty w tools/blender) siedzą w app.js – działają offline,
+  // w APK i pod podpisem web-sig.json bez dodatkowych plików
+  loader: { '.webp': 'dataurl', '.bin': 'binary' },
   outfile: 'www/app.js',
   legalComments: 'none',
 });

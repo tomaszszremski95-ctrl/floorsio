@@ -5,7 +5,7 @@
 import { uk, en, de } from './lang/index.js';
 
 export const APP_NAME = 'Floorsio';
-export const APP_VERSION = '3.3';
+export const APP_VERSION = '3.4';
 const DICTS = { pl: {}, uk, en, de };
 export const LANGS = [['pl', 'Polski'], ['uk', 'Українська'], ['en', 'English'], ['de', 'Deutsch']];
 const KEY = 'floorio-lang';

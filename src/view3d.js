@@ -10,7 +10,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { obstacleHoles, pipeCenters } from './obstacles.js';
 import { skirtingSegments } from './materials.js';
 import { roomSkirting } from './finishes.js';
-import { decorById } from './catalog.js';
+import { decorById, furnElev } from './catalog.js';
+import { img } from './assets.js';
 
 const M = 0.01; // cm → m
 const rad = (d) => ((d || 0) * Math.PI) / 180;
@@ -32,6 +33,10 @@ function aoTexture() {
 }
 function skyTexture(kind) {
   if (skyTex[kind]) return skyTex[kind];
+  if (kind === 'day' && img.view) { // panorama z Blendera (łąka i drzewa)
+    const t = new THREE.Texture(img.view); t.colorSpace = THREE.SRGBColorSpace; t.mapping = THREE.EquirectangularReflectionMapping; t.needsUpdate = true;
+    return (skyTex[kind] = t);
+  }
   const c = document.createElement('canvas'); c.width = 4; c.height = 256;
   const g = c.getContext('2d');
   const gr = g.createLinearGradient(0, 0, 0, 256);
@@ -41,6 +46,14 @@ function skyTexture(kind) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   skyTex[kind] = t;
   return t;
+}
+/** Widok w szybie, gdy oglądamy pokój z zewnątrz (z góry): wycinek panoramy; w spacerze szybę wypełnia prawdziwe tło. */
+let paneTex = null;
+function paneTexture() {
+  if (paneTex || !img.view) return paneTex;
+  paneTex = new THREE.Texture(img.view); paneTex.colorSpace = THREE.SRGBColorSpace;
+  paneTex.repeat.set(0.16, 0.24); paneTex.offset.set(0.36, 0.42); paneTex.needsUpdate = true; paneTex.userData.shared = true;
+  return paneTex;
 }
 /** Czworokąt leżący na podłodze (punkty w cm, układ pomieszczenia), UV v=0 przy pierwszej krawędzi. */
 function floorQuad(a, b, c, d, y) {
@@ -59,10 +72,12 @@ export class View3D {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, quality === 'high' ? 2 : 1.25));
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.renderer.toneMappingExposure = 1;
     this.renderer.shadowMap.enabled = shadows;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.autoUpdate = false; // cienie liczymy tylko po zmianie sceny (_shadows), nie w każdej klatce obracania
+    this.shadowDirty = true;
     container.append(this.renderer.domElement);
     this.scene = new THREE.Scene();
     this.bgColor = new THREE.Color(dark ? '#1c1b1a' : '#e9e6e1');
@@ -79,9 +94,9 @@ export class View3D {
     this.root = new THREE.Group();
     this.scene.add(this.root);
     // światła
-    this.hemi = new THREE.HemisphereLight('#ffffff', '#b9a78f', 0.75);
+    this.hemi = new THREE.HemisphereLight('#ffffff', '#cfc4b6', 0.55);
     this.scene.add(this.hemi);
-    this.sun = new THREE.DirectionalLight('#fff3e0', 1.9);
+    this.sun = new THREE.DirectionalLight('#fff4e6', 1.45);
     this.sun.castShadow = shadows;
     this.sun.shadow.mapSize.set(quality === 'high' ? 2048 : 1024, quality === 'high' ? 2048 : 1024);
     this.sun.shadow.bias = -0.0004;
@@ -93,6 +108,7 @@ export class View3D {
       const l = new THREE.PointLight('#ffd6a3', 0, 0, 2);
       l.visible = false; this.scene.add(l); this.lamps.push(l);
     }
+    this.paneMat = new THREE.MeshBasicMaterial({ color: '#ffffff', map: paneTexture(), toneMapped: false });
     this.lighting = 'day';
     this.mode = 'orbit';
     this.walls = []; this.floors = []; this.ceilings = []; this.pendants = [];
@@ -108,7 +124,7 @@ export class View3D {
       this.raf = requestAnimationFrame(loop);
       const ch = this.controls.update();
       if ((this.needs || ch || this.anim) && !this.compiling) {
-        this._fitNear(); this._cutaway(); this.renderer.render(this.scene, this.camera); this.needs = false;
+        this._fitNear(); this._cutaway(); this._shadows(); this.renderer.render(this.scene, this.camera); this.needs = false;
         const dt = now - last;
         if (last && dt < 250) {
           frames++; if (dt > 30) slow++;
@@ -246,7 +262,7 @@ export class View3D {
         const t0 = Date.now();
         const tick = () => {
           try { for (const m of mats) { const p = r.properties.get(m)?.currentProgram; if (!p || p.isReady()) mats.delete(m); } } catch { mats.clear(); }
-          if (!mats.size || Date.now() - t0 > 4000) { this.compiling = false; this.needs = true; } // bezpiecznik: najwyżej 4 s
+          if (!mats.size || Date.now() - t0 > 4000) { this.compiling = false; this.needs = true; this.shadowDirty = true; } // bezpiecznik: najwyżej 4 s
           else setTimeout(tick, 10);
         };
         tick();
@@ -436,15 +452,25 @@ export class View3D {
     }
     // ---- meble
     if (opts.furniture !== false) {
+      // wszystkie meble pokoju w jednej grupie: po scaleniu jedna bryła na materiał, a nie na każdy mebel
+      const all = new THREE.Group(), soft = new THREE.Group(), softM = new Map();
       for (const f of room.furniture || []) {
         const g = buildFurniture(f);
-        g.position.set(f.x * M, yEps, f.y * M);
+        g.position.set(f.x * M, yEps + furnElev(f) * M, f.y * M);
         g.rotation.y = -((f.rot || 0) * Math.PI) / 180;
         const cs = contactShadow(f);
-        if (cs) g.add(cs);
-        grp.add(g);
+        if (cs) {
+          const k = cs.material.opacity;
+          if (softM.has(k)) { cs.material.dispose(); cs.material = softM.get(k); } else softM.set(k, cs.material);
+          const h = new THREE.Group(); h.position.copy(g.position); h.rotation.copy(g.rotation); h.add(cs); soft.add(h);
+        }
+        all.add(g);
         if (g.userData.lamp) { const lp = this._ptW(it, f); this.lampSpots.push({ x: lp.x * M, y: g.userData.lamp.y, z: lp.y * M, power: 4 }); }
       }
+      grp.add(mergeMeshes(all));
+      const sm = mergeMeshes(soft);
+      sm.children.forEach((m) => { m.renderOrder = 1; m.receiveShadow = false; });
+      grp.add(sm);
     }
     // ---- lampa sufitowa (wisząca)
     const cc = centroid(pts);
@@ -492,6 +518,8 @@ export class View3D {
       const glass = new THREE.MeshPhysicalMaterial({ color: '#cfe8f7', transparent: true, opacity: 0.22, roughness: 0.05, metalness: 0, depthWrite: false });
       const gm = place(B(o.width - fw, hh - fw, 1, glass), o.at + o.width / 2, sill + hh / 2, -t / 2);
       gm.castShadow = false;
+      const pane = place(new THREE.Mesh(new THREE.BoxGeometry((o.width - fw) * M, (hh - fw) * M, 0.004), this.paneMat), o.at + o.width / 2, sill + hh / 2, -t / 2 - 1.5);
+      pane.castShadow = false;
       if (!o.balcony) place(B(o.width + 10, 2.5, t * 0.5 + 6, new THREE.MeshStandardMaterial({ color: '#ecebe8', roughness: 0.4 })), o.at + o.width / 2, sill - 1.25, (6 - t * 0.5) / 2 + 0.01);
     } else if (!skip) {
       const hh = o.height || 205;
@@ -606,12 +634,12 @@ export class View3D {
   setLighting(kind) { this.lighting = kind; this._applyLighting(); }
   _applyLighting() {
     const night = this.lighting === 'evening';
-    this.hemi.intensity = night ? 0.06 : 0.75;
+    this.hemi.intensity = night ? 0.06 : 0.55;
     this.hemi.color.set(night ? '#8ea2c8' : '#ffffff');
-    this.sun.intensity = night ? 0 : 1.9;
+    this.sun.intensity = night ? 0 : 1.45;
     this.sun.visible = !night;
-    this.scene.environmentIntensity = night ? 0.07 : 0.55;
-    this.renderer.toneMappingExposure = night ? 1.15 : 1.05;
+    this.scene.environmentIntensity = night ? 0.07 : 0.5;
+    this.renderer.toneMappingExposure = night ? 1.15 : 1;
     const spots = (this.lampSpots || []).slice(0, MAX_LAMPS);
     this.lamps.forEach((l, i) => {
       const s = spots[i];
@@ -619,11 +647,14 @@ export class View3D {
       if (s) { l.position.set(s.x, s.y, s.z); l.intensity = s.power; }
     });
     for (const p of this.pendants) p.userData.bulb.emissiveIntensity = night ? 3 : 0.2;
+    this.shadowDirty = true;
     this._applyBackground();
     this.needs = true;
   }
   _applyBackground() {
     const night = this.lighting === 'evening';
+    this.paneMat.visible = this.mode !== 'walk';
+    this.paneMat.color.set(night ? '#16203a' : '#ffffff');
     if (this.mode === 'walk') this.scene.background = skyTexture(night ? 'night' : 'day');
     else this.scene.background = night ? new THREE.Color('#15171d') : this.bgColor;
     this.needs = true;
@@ -642,6 +673,13 @@ export class View3D {
       toCam.y = 0;
       w.visible = toCam.dot(w.userData.out) < 0.2;
     }
+  }
+
+  /** Odświeża cienie, gdy zmieniła się scena, światło albo to, które ściany i lampy są widoczne. */
+  _shadows() {
+    let sig = '';
+    for (const l of [this.walls, this.ceilings, this.pendants]) { for (const o of l) sig += o.visible ? 1 : 0; sig += '|'; }
+    if (this.shadowDirty || sig !== this.shadowSig) { this.renderer.shadowMap.needsUpdate = true; this.shadowDirty = false; this.shadowSig = sig; }
   }
 
   setMode(mode, reset = false) {
@@ -674,7 +712,7 @@ export class View3D {
     } else {
       this.camera.fov = 50; this.camera.updateProjectionMatrix();
       if (reset || !this._orbitInit) {
-        const dist2 = Math.max(span * 1.3, fitDist(50, 1.18));
+        const dist2 = Math.max(span * 1.3, fitDist(50, this.camera.aspect < 0.8 ? 1.42 : 1.18)); // pion telefonu: rogi pokoju w kadrze
         const dir = new THREE.Vector3(0.5, 0.78, 0.75).normalize();
         this.camera.position.set(c.x + dir.x * dist2, dir.y * dist2 + 0.5, c.z + dir.z * dist2);
         ctl.target.set(c.x, 0.4, c.z);
@@ -719,7 +757,7 @@ export class View3D {
   }
 
   screenshot() {
-    this._cutaway();
+    this._cutaway(); this._shadows();
     this.renderer.render(this.scene, this.camera);
     return this.renderer.domElement;
   }

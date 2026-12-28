@@ -76,11 +76,19 @@ img { display: block; max-width: 100%; height: auto; }
 .langs a { text-decoration: none; border: 0; background: none; color: var(--kreda-2); font: 600 14px/1 var(--body); padding: 8px 10px; border-radius: 8px; cursor: pointer; }
 .langs a[aria-current="page"] { background: var(--kreda); color: var(--beton); }
 
-/* hero */
-.hero { display: grid; gap: 40px; padding: 28px 0 72px; align-items: center; }
-@media (min-width: 900px) { .hero { grid-template-columns: 1fr 1fr; gap: 56px; padding-top: 48px; } }
+/* hero: na komputerze nagłówek obok opisu i pokój pod nimi; na telefonie pokój zaraz pod nagłówkiem */
+.hero { display: grid; grid-template-areas: "h" "s" "t"; grid-template-columns: minmax(0, 1fr); }
+.hero-h { grid-area: h; padding: 14px 20px 24px; }
+.hero-t { grid-area: t; padding: 26px 20px 20px; }
+.hero .stage { grid-area: s; }
+.hero .lead { margin-top: 0; }
+@media (min-width: 900px) {
+  .hero { grid-template-areas: "h t" "s s"; grid-template-columns: 1.25fr 1fr; align-items: end; }
+  .hero-h { padding: 32px 32px 40px max(20px, calc((100vw - 1140px) / 2)); }
+  .hero-t { padding: 32px max(20px, calc((100vw - 1140px) / 2)) 40px 32px; }
+}
 h1, h2, h3 { font-family: var(--display); font-stretch: condensed; line-height: 1.04; margin: 0; letter-spacing: -.005em; }
-h1 { font-size: clamp(40px, 6.4vw, 68px); font-weight: 700; max-width: 14ch; }
+h1 { font-size: clamp(40px, 6vw, 68px); font-weight: 700; max-width: 17ch; }
 .lead { font-size: 19px; color: var(--kreda-2); max-width: 38ch; margin: 22px 0 30px; }
 .cta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .btn { display: inline-flex; flex-direction: column; justify-content: center; min-height: 56px; padding: 10px 24px; border-radius: 14px; text-decoration: none; font: 700 18px/1.15 var(--body); border: 2px solid transparent; }
@@ -104,18 +112,34 @@ h1 { font-size: clamp(40px, 6.4vw, 68px); font-weight: 700; max-width: 14ch; }
 .hero-donate { display: inline-flex; align-items: center; gap: 7px; margin-top: 10px; color: #e0742b; font-weight: 700; font-size: 15px; text-decoration: none; border-bottom: 1px solid rgba(224, 116, 43, .4); }
 .hero-donate:hover { border-bottom-color: #e0742b; }
 
-/* podłoga układająca się deska po desce */
-.floor { position: relative; aspect-ratio: 5 / 4; max-width: 560px; width: 100%; justify-self: center; margin-bottom: 30%; }
-.floor svg.planks { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.planks .plank { opacity: 0; transform: translateY(-6px); animation: lay .38s ease-out forwards; }
-@keyframes lay { to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .planks .plank { animation: none; opacity: 1; transform: none; } }
-.dim { position: absolute; background: var(--miara); color: #fff; font: 700 15px/1 var(--body); font-variant-numeric: tabular-nums; padding: 6px 10px; border-radius: 99px; box-shadow: 0 2px 0 rgba(0,0,0,.25); }
-.dim.w { top: -14px; left: 50%; transform: translateX(-50%); }
-.dim.h { left: 8px; top: 50%; transform: translateY(-50%); }
-.phone { position: absolute; right: -4%; top: 12%; width: 46%; border-radius: 30px; background: #141210; padding: 7px; box-shadow: 0 30px 60px rgba(0,0,0,.45); }
-.phone img { border-radius: 24px; width: 100%; aspect-ratio: 390 / 844; object-fit: cover; object-position: top; }
-@media (max-width: 520px) { .phone { right: 0; } }
+/* pokój: film z układaniem podłogi, potem te same cztery ściany z inną podłogą (rendery: tools/blender/render.py) */
+.stage { position: relative; width: min(1480px, 100%); margin: 0 auto; justify-self: center; }
+.stage-view { position: relative; aspect-ratio: 4 / 3; overflow: hidden; background: #cfc9be; }
+@media (min-width: 760px) { .stage-view { aspect-ratio: 16 / 9; max-height: 82vh; width: 100%; } }
+@media (min-width: 1520px) { .stage-view { border-radius: 20px; } }
+.stage-view img, .stage-view video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 38% 60%; }
+.stage-view video { opacity: 0; transition: opacity .45s; z-index: 4; pointer-events: none; }
+.stage-view video.on { opacity: 1; }
+/* nowa podłoga „wjeżdża” od okna do progu, tak jak się ją układa */
+.stage-lay { position: absolute; inset: 0; overflow: hidden; }
+.stage-lay, .stage-lay img { animation: poloz .9s cubic-bezier(.3, .7, .2, 1) backwards; }
+.stage-lay img { animation-name: poloz-tresc; } /* zdjęcie stoi w miejscu, przesuwa się tylko jego krawędź */
+@keyframes poloz { from { transform: translateX(-100%); } }
+@keyframes poloz-tresc { from { transform: translateX(100%); } }
+.stage-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 16px 20px 0; max-width: 1160px; margin: 0 auto; }
+.fl { display: inline-flex; align-items: center; gap: 10px; min-height: 46px; padding: 6px 16px 6px 7px; border-radius: 12px; border: 2px solid var(--szew); background: none; color: var(--kreda); font: 600 15px/1.2 var(--body); cursor: pointer; text-align: left; }
+.fl i { width: 44px; height: 32px; border-radius: 7px; flex: none; background-size: cover; }
+.fl:hover { border-color: var(--kreda-2); }
+.fl[aria-pressed="true"] { border-color: var(--pomaranczowy); }
+.again { margin-left: auto; min-height: 46px; padding: 6px 12px; border: 0; background: none; color: var(--kreda-2); font: 600 15px/1 var(--body); cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+.again:hover { color: var(--kreda); }
+.stage-cap { max-width: 1160px; margin: 0 auto; padding: 12px 20px 0; color: var(--kreda-2); font-size: 15px; }
+@media (max-width: 759px) { .stage-bar { display: grid; grid-template-columns: 1fr 1fr; } .fl { padding-right: 8px; font-size: 14px; } .again { margin: 0; grid-column: 1 / -1; } }
+@media (prefers-reduced-motion: reduce) { .stage-view video { display: none; } .stage-lay, .stage-lay img { animation: none; } .again { display: none; } }
+
+/* meble */
+.furn-sheet { margin: 34px 0 0; overflow-x: auto; scrollbar-color: var(--szew) transparent; }
+.furn-sheet img { width: 100%; min-width: 1000px; max-width: none; height: auto; }
 
 /* kroki */
 section { padding: 72px 0; }
@@ -261,9 +285,11 @@ footer { padding-bottom: 70px; }
 </header>
 
 <main>
-  <div class="wrap hero">
-    <div>
+  <div class="hero">
+    <div class="hero-h">
       <h1 data-t="h1">Zmierz pokój, ułóż panele i wyślij wycenę, zanim wyjdziesz od klienta.</h1>
+    </div>
+    <div class="hero-t">
       <p class="lead" data-t="lead">Floorsio to aplikacja dla montażystów podłóg i drzwi. Rysujesz pomieszczenie w telefonie, a ona liczy paczki, odpad, listwy i robociznę – i składa z tego wycenę w PDF.</p>
       <div class="cta">
         <a class="btn main js-apk" href="/app/?instaluj=1"><span data-t="get">Zainstaluj na telefonie</span><small data-t="getInfo">bez pliku APK, aktualizuje się sama</small></a>
@@ -273,12 +299,20 @@ footer { padding-bottom: 70px; }
       <p class="free" data-t="free">Za darmo. Bez karty, bez reklam, bez limitów.</p>
       <a class="hero-donate js-donate" href="#" target="_blank" rel="noopener" hidden data-t="supHero">Oszczędza Ci czas? Wspomóż projekt</a>
     </div>
-    <div class="floor" aria-hidden="true">
-      <svg class="planks" viewBox="0 0 500 400" preserveAspectRatio="none"></svg>
-      <span class="dim w">500</span>
-      <span class="dim h">400</span>
-      <div class="phone"><img class="js-shot" data-shot="home" src="/img/pl-home.webp" width="390" height="844" alt="Ekran główny aplikacji Floorsio" data-t-alt="altHome"></div>
+  <div class="stage js-stage">
+    <div class="stage-view">
+      <img src="/img/salon-0.webp" width="1920" height="1080" fetchpriority="high" alt="Salon z aneksem kuchennym i podłogą z paneli dębowych" data-t-alt="altStage">
+      <video muted playsinline preload="none" src="/film/podloga.mp4" width="1280" height="720" aria-hidden="true" tabindex="-1"></video>
     </div>
+    <div class="stage-bar" role="group" aria-label="Zmień podłogę" data-t-aria="stageBar">
+      <button type="button" class="fl" data-n="0" aria-pressed="true"><i style="background-image:url(/img/deska-0.webp)"></i><span data-t="fl0">Dąb Bardolino, panele</span></button>
+      <button type="button" class="fl" data-n="1" aria-pressed="false"><i style="background-image:url(/img/deska-1.webp)"></i><span data-t="fl1">Dąb naturalny, jodełka</span></button>
+      <button type="button" class="fl" data-n="2" aria-pressed="false"><i style="background-image:url(/img/deska-2.webp)"></i><span data-t="fl2">Dąb jasny, panele co 1/3</span></button>
+      <button type="button" class="fl" data-n="3" aria-pressed="false"><i style="background-image:url(/img/deska-3.webp)"></i><span data-t="fl3">Orzech, jodełka</span></button>
+      <button type="button" class="again js-again" data-t="again">Ułóż jeszcze raz</button>
+    </div>
+    <p class="stage-cap" data-t="stageCap">To przykładowe mieszkanie z aplikacji: te same meble i to samo ułożenie desek. Obraz dopracowaliśmy w programie graficznym, a widok 3D z telefonu zobaczysz niżej.</p>
+  </div>
   </div>
 
   <section class="film" id="film">
@@ -321,6 +355,14 @@ footer { padding-bottom: 70px; }
           <p data-t="s4p">Lista zakupów z podkładem, listwami i progami. Wycena z VAT 8% albo 23%, rabatem i dojazdem: najpierw podgląd, co i za ile, potem PDF albo SMS do klienta.</p></div>
         </li>
       </ol>
+    </div>
+  </section>
+
+  <section id="meble">
+    <div class="wrap">
+      <h2 data-t="furnH">Postaw meble, zanim położysz podłogę</h2>
+      <p class="sub" data-t="furnP">70 mebli, którym zmienisz wymiary i kolor: kuchnia z szafkami dolnymi, górnymi i słupkami, łazienka, sypialnia, salon, biuro i przedpokój. Od razu widać, jak panele układają się pod zabudowę.</p>
+      <div class="furn-sheet" tabindex="0" role="region" aria-label="Meble w aplikacji" data-t-aria="furnA"><img src="/img/meble.webp" width="1440" height="756" loading="lazy" alt="Miniatury 70 mebli z aplikacji Floorsio" data-t-alt="altFurn"></div>
     </div>
   </section>
 
@@ -472,6 +514,7 @@ var PLAY_URL = '';
 
 var T = {
   uk: {
+    altStage: 'Вітальня з кухнею та підлогою з дубових панелей', stageBar: 'Змінити підлогу', fl0: 'Дуб Bardolino, панелі', fl1: 'Дуб натуральний, ялинка', fl2: 'Світлий дуб, зсув 1/3', fl3: 'Горіх, ялинка', again: 'Укласти ще раз', stageCap: 'Це квартира-приклад із програми: ті самі меблі й та сама розкладка дощок. Зображення ми допрацювали в графічній програмі, а 3D-вигляд із телефону – нижче.', furnH: 'Розставте меблі, перш ніж класти підлогу', furnP: '70 меблів, яким можна змінити розміри й колір: кухня з нижніми й верхніми шафками та пеналами, ванна, спальня, вітальня, кабінет і передпокій. Одразу видно, як панелі лягають під меблі.', furnA: 'Меблі в програмі', altFurn: 'Мініатюри 70 меблів із програми Floorsio',
     title: 'Floorsio – калькулятор панелей і кошторис для монтажника підлоги',
     desc: 'Безкоштовна програма для монтажників підлоги й дверей: виміряйте кімнату в телефоні, а Floorsio порахує упаковки панелей, відходи, плінтуси й роботу та складе кошторис у PDF.',
     login: 'Увійти', goApp: 'Відкрити програму',
@@ -527,6 +570,7 @@ var T = {
     fbLimit: 'Забагато повідомлень – спробуйте пізніше.', fbErr: 'Не вдалося надіслати. Перевірте інтернет і спробуйте ще раз.', fbOk: 'Дякуємо! Повідомлення надіслано.', fbSending: 'Надсилаю…'
   },
   en: {
+    altStage: 'Living room with a kitchenette and an oak plank floor', stageBar: 'Change the floor', fl0: 'Bardolino oak, planks', fl1: 'Natural oak, herringbone', fl2: 'Light oak, 1/3 offset', fl3: 'Walnut, herringbone', again: 'Lay it again', stageCap: 'This is the sample flat from the app: the same furniture and the same plank layout. We finished the picture in graphics software; the 3D view from the phone is further down.', furnH: 'Place the furniture before you lay the floor', furnP: '70 pieces you can resize and recolour: a kitchen with base units, wall units and towers, bathroom, bedroom, living room, office and hallway. You see at once how the planks run under the units.', furnA: 'Furniture in the app', altFurn: 'Thumbnails of the 70 furniture pieces in Floorsio',
     title: 'Floorsio – flooring calculator and quotes for floor installers',
     desc: 'A free app for floor and door installers: measure the room on your phone and Floorsio counts flooring packs, waste, skirting and labour, then builds a PDF quote.',
     login: 'Sign in', goApp: 'Open the app',
@@ -667,37 +711,29 @@ fetch('/api/status', { cache: 'no-store' }).then(function (r) { return r.json();
 
 // podłoga w nagłówku: deski układane rząd po rzędzie, z przesunięciem łączeń jak przy prawdziwym montażu
 (function () {
-  var svg = document.querySelector('svg.planks'), NS = 'http://www.w3.org/2000/svg';
-  var W = 500, H = 400, ROW = 40, tones = ['#c9a074', '#bf9467', '#d2ab80', '#b98c5e', '#c69b6c', '#d7b38a'];
-  var seed = 7; function rnd() { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; }
-  var bg = document.createElementNS(NS, 'rect');
-  bg.setAttribute('width', W); bg.setAttribute('height', H); bg.setAttribute('fill', '#2e2a26'); bg.setAttribute('rx', 6);
-  svg.appendChild(bg);
-  var prevJoints = [], i = 0, rows = H / ROW;
-  for (var r = 0; r < rows; r++) {
-    var x = r === 0 ? 0 : -(40 + Math.floor(rnd() * 120)), joints = [];
-    while (x < W) {
-      var len = 150 + Math.floor(rnd() * 110), end = x + len;
-      // łączenia co najmniej 40 cm od łączeń w poprzednim rzędzie
-      for (var k = 0; k < prevJoints.length; k++) if (Math.abs(prevJoints[k] - end) < 40) end += 45;
-      var x0 = Math.max(0, x), x1 = Math.min(W, end);
-      if (x1 - x0 > 2) {
-        var p = document.createElementNS(NS, 'rect');
-        p.setAttribute('x', x0 + 1); p.setAttribute('y', H - (r + 1) * ROW + 1);
-        p.setAttribute('width', x1 - x0 - 2); p.setAttribute('height', ROW - 2); p.setAttribute('rx', 2);
-        p.setAttribute('fill', tones[Math.floor(rnd() * tones.length)]);
-        p.setAttribute('class', 'plank');
-        p.style.animationDelay = (r * 0.13 + (x0 / W) * 0.1).toFixed(2) + 's';
-        svg.appendChild(p); i++;
-      }
-      if (end < W) joints.push(end);
-      x = end;
-    }
-    prevJoints = joints;
+  var st = document.querySelector('.js-stage'), view = st.querySelector('.stage-view'), v = st.querySelector('video'), again = st.querySelector('.js-again');
+  var cur = view.querySelector('img'), n = 0, still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  function press(k) { st.querySelectorAll('.fl').forEach(function (b) { b.setAttribute('aria-pressed', String(+b.dataset.n === k)); }); }
+  function floor(k) {
+    v.pause(); v.classList.remove('on'); press(k);
+    if (k === n) return;
+    n = k; var im = new Image(); im.width = 1920; im.height = 1080; im.alt = view.querySelector('img').alt;
+    im.onload = function () {
+      if (n !== k) return; // w międzyczasie kliknięto inną podłogę
+      var d = document.createElement('div'); d.className = 'stage-lay'; d.appendChild(im);
+      Array.prototype.slice.call(view.children).forEach(function (e) { if (e !== cur && e !== v) e.remove(); });
+      view.appendChild(d); cur = d;
+    };
+    im.src = '/img/salon-' + k + '.webp';
   }
-  var edge = document.createElementNS(NS, 'rect');
-  edge.setAttribute('width', W); edge.setAttribute('height', H); edge.setAttribute('fill', 'none'); edge.setAttribute('stroke', '#e0742b'); edge.setAttribute('stroke-width', 3); edge.setAttribute('rx', 6);
-  svg.appendChild(edge);
+  function lay() { if (n !== 0) floor(0); press(0); v.currentTime = 0; var p = v.play(); if (p) p.catch(function () { /* przeglądarka nie pozwala – zostaje zdjęcie */ }); }
+  st.querySelectorAll('.fl').forEach(function (b) { b.addEventListener('click', function () { floor(+b.dataset.n); }); });
+  v.addEventListener('playing', function () { v.classList.add('on'); });
+  v.addEventListener('ended', function () { v.classList.remove('on'); });
+  again.addEventListener('click', lay);
+  if (still || (navigator.connection && navigator.connection.saveData)) return;
+  // film rusza raz, gdy pokój jest na ekranie
+  if ('IntersectionObserver' in window) { var io = new IntersectionObserver(function (e) { if (e[0].isIntersecting) { io.disconnect(); lay(); } }, { threshold: 0.35 }); io.observe(view); }
 })();
 </script>
 <script src="/stat.js" defer></script>

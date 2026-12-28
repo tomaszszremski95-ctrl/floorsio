@@ -2,6 +2,7 @@
 import { rng, hashStr, bbox, inwardNormal, norm, sub } from './geom.js';
 import { decorById, productById } from './catalog.js';
 import { store } from './store.js';
+import { img as assetImg } from './assets.js';
 import { obstacleHoles, drawObstacles } from './obstacles.js';
 
 const cache = new Map();
@@ -21,7 +22,51 @@ function makeCanvas(w, h) {
   return c;
 }
 
-function woodTexture(dec, aspect, variant, W = 1024) {
+/**
+ * Deska z faktury zrobionej w Blenderze (assets/wood.webp: 12 desek 130×19,5 cm w szarości; 0,5 = kolor bazowy,
+ * ciemniej = słój). Kolor nadaje dekor. L, B – wymiary panela w cm: krótka klepka dostaje wycinek, nie ściśniętą całość.
+ */
+let woodPx = null;
+function blenderWood(dec, aspect, variant, W, L, B) {
+  const SW = 1024, SH = 160;
+  if (!woodPx) {
+    const s = makeCanvas(assetImg.wood.width, assetImg.wood.height); const q = s.getContext('2d', { willReadFrequently: true });
+    q.drawImage(assetImg.wood, 0, 0); woodPx = s;
+  }
+  const H = Math.max(24, Math.min(1024, Math.round(W / aspect)));
+  const r = rng(hashStr(dec.name) + variant * 977);
+  // dekory z sękami: połowa desek z wierszy 8–11 (sęki), reszta bez
+  const row = dec.knots && variant % 2 ? 8 + ((variant >> 1) + Math.floor(r() * 4)) % 4 : (variant + Math.floor(r() * 8)) % 8;
+  const sw = SW * Math.min(1, L / 130), sh = (SH - 2) * Math.min(1, B / 19.5);
+  const sx = r() * (SW - sw), sy = row * SH + 1 + r() * (SH - 2 - sh);
+  const c = makeCanvas(W, H), g = c.getContext('2d', { willReadFrequently: true });
+  g.save();
+  const fx = r() < 0.5, fy = r() < 0.5;
+  g.translate(fx ? W : 0, fy ? H : 0); g.scale(fx ? -1 : 1, fy ? -1 : 1);
+  g.drawImage(woodPx, sx, sy, sw, sh, 0, 0, W, H);
+  g.restore();
+  const base = hexToRgb(dec.base), grain = hexToRgb(dec.grain);
+  const k = 1 + (r() - 0.5) * 2 * dec.var, k2 = k * (1 + (r() - 0.5) * dec.var), k3 = k * (1 + (r() - 0.5) * dec.var);
+  // tablica: jasność faktury → kolor (słój = kolor „grain” dekoru, najgłębsze pory i sęki jeszcze ciemniejsze)
+  const lut = new Float32Array(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const a = (0.53 - i / 255) * 3.1;
+    for (let j = 0; j < 3; j++) {
+      let v = a > 0 ? base[j] + (grain[j] - base[j]) * Math.min(1, a) : base[j] * (1 - a * 0.16);
+      if (a > 1) v *= Math.max(0.35, 1 - (a - 1) * 0.75);
+      lut[i * 3 + j] = v;
+    }
+  }
+  const im = g.getImageData(0, 0, W, H), d = im.data;
+  for (let y = 0, p = 0; y < H; y++) for (let x = 0; x < W; x++, p += 4) {
+    const t = x / W, m = t < 0.5 ? k2 + (k - k2) * t * 2 : k + (k3 - k) * (t * 2 - 1), q = d[p] * 3;
+    d[p] = lut[q] * m; d[p + 1] = lut[q + 1] * m; d[p + 2] = lut[q + 2] * m;
+  }
+  g.putImageData(im, 0, 0);
+  return c;
+}
+function woodTexture(dec, aspect, variant, W = 1024, L = 130, B = L / aspect) {
+  if (assetImg.wood) return blenderWood(dec, aspect, variant, W, L, B);
   const H = Math.max(48, Math.min(1024, Math.round(W / aspect)));
   const c = makeCanvas(W, H);
   const g = c.getContext('2d');
@@ -147,12 +192,12 @@ function stoneTexture(dec, aspect, variant, W = 512) {
 }
 
 /** Zwraca tablicę wariantów tekstury dla dekoru i proporcji panela. */
-export function plankTextures(decorId, aspect) {
-  const key = `${decorId}|${aspect.toFixed(2)}`;
+export function plankTextures(decorId, aspect, L = 130) {
+  const key = `${decorId}|${aspect.toFixed(2)}|${Math.round(L)}`;
   if (cache.has(key)) return cache.get(key);
   const dec = decorById(decorId);
   const arr = [];
-  for (let i = 0; i < VARIANTS; i++) arr.push(dec.stone ? stoneTexture(dec, aspect, i) : woodTexture(dec, aspect, i));
+  for (let i = 0; i < VARIANTS; i++) arr.push(dec.stone ? stoneTexture(dec, aspect, i) : woodTexture(dec, aspect, i, 1024, L));
   cache.set(key, arr);
   if (cache.size > 24) cache.delete(cache.keys().next().value);
   return arr;
@@ -199,7 +244,7 @@ export function swatch(decorId, w = 120, h = 40) {
   for (let i = 0; i < rows; i++) {
     const t = tex[i % tex.length];
     const off = (i * 0.37 % 1) * w;
-    g.drawImage(t, -off, (h / rows) * i, w * 1.6, h / rows);
+    g.drawImage(t, -off, (h / rows) * i, w * 1.8, h / rows); // 1,8: ostatni rząd (przesunięty o 0,74) sięga prawej krawędzi
     g.strokeStyle = 'rgba(0,0,0,.25)';
     g.beginPath(); g.moveTo(0, (h / rows) * i); g.lineTo(w, (h / rows) * i); g.stroke();
   }
@@ -212,7 +257,7 @@ export function swatch(decorId, w = 120, h = 40) {
  */
 export function drawFloor(ctx, room, layout, decorId, pxPerCm, opts = {}) {
   if (!layout) return;
-  const tex = plankTextures(decorId, layout.L / layout.W);
+  const tex = plankTextures(decorId, layout.L / layout.W, layout.L);
   const pts = room.pts;
   ctx.save();
   ctx.beginPath();

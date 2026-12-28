@@ -24,6 +24,7 @@ import { haptic } from './bridge.js';
 import { feedbackSheet, feedbackFab, adminBell, refreshBell, maybeInstallHint } from './feedback.js';
 import { helpCard, homeTour, maybeHomeTour, closeTour } from './help.js';
 import { rangefinderSheet, ble } from './measure.js';
+import { assetsReady } from './assets.js';
 import { t, T, LOC, LANGS, uiLang, setUiLang, APP_NAME, APP_VERSION } from './i18n.js';
 
 applyTheme();
@@ -324,17 +325,25 @@ function demoProject() {
   const d1 = newOpening('door', 4, 120, 90); Object.assign(d1, { install: true, size: 80, main: true, wallMm: 120, hinge: 'start', swing: 'in' });
   salon.openings = [w1, w2, d1];
   salon.furniture = [
-    { id: uid(), type: 'corner', x: 170, y: 120, w: 270, d: 180, h: 85, rot: 0, color: '#8b8f86' },
-    { id: uid(), type: 'coffee', x: 180, y: 260, w: 110, d: 60, h: 42, rot: 0, color: '#3d3a36' },
-    { id: uid(), type: 'rug', x: 190, y: 250, w: 200, d: 260, h: 1, rot: 90, color: '#c9b8a3' },
-    { id: uid(), type: 'tv', x: 190, y: 458, w: 180, d: 40, h: 50, rot: 180, color: '#2f2f2f' },
-    { id: uid(), type: 'table', x: 500, y: 130, w: 160, d: 90, h: 76, rot: 90, color: '#9c7451' },
-    { id: uid(), type: 'chair', x: 455, y: 95, w: 45, d: 50, h: 90, rot: 270, color: '#2f2f2f' },
-    { id: uid(), type: 'chair', x: 455, y: 165, w: 45, d: 50, h: 90, rot: 270, color: '#2f2f2f' },
-    { id: uid(), type: 'chair', x: 545, y: 95, w: 45, d: 50, h: 90, rot: 90, color: '#2f2f2f' },
-    { id: uid(), type: 'chair', x: 545, y: 165, w: 45, d: 50, h: 90, rot: 90, color: '#2f2f2f' },
-    { id: uid(), type: 'plant', x: 595, y: 270, w: 50, d: 50, h: 130, rot: 0, color: '#4f7a46' },
-    { id: uid(), type: 'shelf', x: 395, y: 418, w: 100, d: 35, h: 200, rot: 90, color: '#f0ebe3' },
+    { id: uid(), type: 'rug', x: 180, y: 265, w: 190, d: 250, h: 1, rot: 90, color: '#c9b8a3' },
+    { id: uid(), type: 'corner', x: 140, y: 97, w: 250, d: 180, h: 85, rot: 0, color: '#8b8f86' },
+    { id: uid(), type: 'coffee', x: 185, y: 262, w: 110, d: 60, h: 42, rot: 0, color: '#9c7451' },
+    { id: uid(), type: 'tv', x: 110, y: 458, w: 160, d: 40, h: 50, rot: 180, color: '#2f2f2f' },
+    { id: uid(), type: 'k_oven', x: 330, y: 31, w: 60, d: 60, h: 90, rot: 0, color: '#e9e6e0' },
+    { id: uid(), type: 'k_dish', x: 390, y: 31, w: 60, d: 60, h: 90, rot: 0, color: '#e9e6e0' },
+    { id: uid(), type: 'k_sink', x: 460, y: 31, w: 80, d: 60, h: 90, rot: 0, color: '#e9e6e0' },
+    { id: uid(), type: 'k_tall', x: 530, y: 31, w: 60, d: 60, h: 217, rot: 0, color: '#e9e6e0' },
+    { id: uid(), type: 'k_fridge', x: 589, y: 31, w: 60, d: 60, h: 217, rot: 0, color: '#e9e6e0' },
+    { id: uid(), type: 'k_hood', x: 330, y: 25, w: 60, d: 48, h: 90, rot: 0, color: '#c9ccce' },
+    { id: uid(), type: 'k_wall', x: 430, y: 18, w: 140, d: 35, h: 72, rot: 0, color: '#e9e6e0' },
+    { id: uid(), type: 'table', x: 500, y: 190, w: 160, d: 90, h: 76, rot: 0, color: '#9c7451' },
+    { id: uid(), type: 'chair', x: 463, y: 143, w: 48, d: 52, h: 84, rot: 0, color: '#f0ebe3' },
+    { id: uid(), type: 'chair', x: 537, y: 143, w: 48, d: 52, h: 84, rot: 0, color: '#f0ebe3' },
+    { id: uid(), type: 'chair', x: 463, y: 240, w: 48, d: 52, h: 84, rot: 180, color: '#f0ebe3' },
+    { id: uid(), type: 'chair', x: 537, y: 240, w: 48, d: 52, h: 84, rot: 180, color: '#f0ebe3' },
+    { id: uid(), type: 'ficus', x: 45, y: 385, w: 70, d: 70, h: 180, rot: 0, color: '#4a7040' },
+    { id: uid(), type: 'shelf', x: 400, y: 412, w: 100, d: 35, h: 200, rot: 90, color: '#f0ebe3' },
+    { id: uid(), type: 'picture', x: 3, y: 265, w: 90, d: 4, h: 65, rot: 270, color: '#c98a62' },
   ];
   const syp = newRoom(t("Sypialnia"), 380, 340);
   Object.assign(syp.floor, { productId: 'qs_impressive', decorId: 'qs_im1854', pattern: 'third', startWall: 1 });
@@ -342,16 +351,24 @@ function demoProject() {
   const d2 = newOpening('door', 3, 40, 90); Object.assign(d2, { install: true, size: 80, wallMm: 120, main: true, hinge: 'end', swing: 'in' });
   syp.openings = [w3, d2];
   syp.furniture = [
-    { id: uid(), type: 'bed', x: 160, y: 120, w: 170, d: 215, h: 100, rot: 0, color: '#d9d2c5' },
-    { id: uid(), type: 'nightstand', x: 50, y: 32, w: 50, d: 40, h: 50, rot: 0, color: '#f0ebe3' },
-    { id: uid(), type: 'nightstand', x: 270, y: 32, w: 50, d: 40, h: 50, rot: 0, color: '#f0ebe3' },
-    { id: uid(), type: 'wardrobe', x: 190, y: 310, w: 200, d: 60, h: 220, rot: 180, color: '#ede8df' },
+    { id: uid(), type: 'rug', x: 160, y: 190, w: 230, d: 160, h: 1, rot: 0, color: '#d8d0c2' },
+    { id: uid(), type: 'bed', x: 160, y: 112, w: 170, d: 215, h: 100, rot: 0, color: '#a9a498' },
+    { id: uid(), type: 'nightstand', x: 48, y: 24, w: 50, d: 40, h: 50, rot: 0, color: '#f0ebe3' },
+    { id: uid(), type: 'nightstand', x: 272, y: 24, w: 50, d: 40, h: 50, rot: 0, color: '#f0ebe3' },
+    { id: uid(), type: 'dresser', x: 290, y: 316, w: 120, d: 45, h: 85, rot: 180, color: '#ede8df' },
+    { id: uid(), type: 'curtains', x: 370, y: 170, w: 200, d: 14, h: 245, rot: 90, color: '#cbbfae' },
+    { id: uid(), type: 'plant', x: 345, y: 45, w: 50, d: 50, h: 110, rot: 0, color: '#4f7a46' },
   ];
   const kor = newRoom(t("Przedpokój"), 520, 150);
   Object.assign(kor.floor, { productId: 'barlinek_jodla', decorId: 'dab_naturalny', pattern: 'herringbone' });
   const d3 = newOpening('door', 1, 25, 100); Object.assign(d3, { install: false, main: true }); // drzwi wejściowe
   const dA = newOpening('door', 0, 330, 90); Object.assign(dA, { install: false, size: 80, hinge: 'end', swing: 'out' }); // do salonu
   const dB = newOpening('door', 2, 330, 90); Object.assign(dB, { install: false, size: 80, swing: 'out' }); // do sypialni
+  kor.furniture = [
+    { id: uid(), type: 'hall_rack', x: 360, y: 130, w: 100, d: 38, h: 200, rot: 180, color: '#a6825e' },
+    { id: uid(), type: 'shoe_cab', x: 215, y: 14, w: 80, d: 26, h: 105, rot: 0, color: '#ede8df' },
+    { id: uid(), type: 'picture', x: 215, y: 3, w: 70, d: 4, h: 50, rot: 0, color: '#6f8f8a' },
+  ];
   kor.openings = [d3, dA, dB];
   p.rooms = [salon, syp, kor];
   p.links = [{ a: { r: salon.id, o: d1.id }, b: { r: kor.id, o: dA.id } }, { a: { r: syp.id, o: d2.id }, b: { r: kor.id, o: dB.id } }];
@@ -483,6 +500,7 @@ function settingsScreen(section) {
 (async () => {
   maybeInstallHint(); // wejście z „zainstaluj ze strony” – podpowiedź od razu, także przed logowaniem
   countEntry(); // wejście z linku z kampanii (?ref=)
+  await assetsReady; // faktury drewna i mebli (wbudowane w app.js, kilkadziesiąt ms)
   await boot(appEl);
   applyTheme();
   app.push(homeScreen());

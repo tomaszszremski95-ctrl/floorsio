@@ -4,7 +4,7 @@ import {
   pointInPolygon, rot, fmt,
 } from './geom.js';
 import { renderFloorCanvas } from './textures.js';
-import { furnitureDef } from './catalog.js';
+import { furnitureDef, furnElev } from './catalog.js';
 import { wallLen } from './roomops.js';
 import { planColors, onTheme, withLight, textScale } from './theme.js';
 import { roomArea, drawObstacles, obstacleRect, pipeCenters, drillDia, OBSTACLE_TYPES } from './obstacles.js';
@@ -554,13 +554,26 @@ export class PlanEditor {
       g.fillStyle = col; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineWidth = lw;
       const W = f.w, D = f.d;
       const rr = (x, y, w, h, r = 3) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); g.fill(); g.stroke(); };
-      if (f.type === 'plant') {
+      const line = (...p) => { g.beginPath(); for (let i = 0; i < p.length; i += 4) { g.moveTo(p[i], p[i + 1]); g.lineTo(p[i + 2], p[i + 3]); } g.stroke(); };
+      const sinkSym = (x, w) => { g.fillStyle = '#e3e7ea'; rr(x - w / 2, -D * 0.28, w, D * 0.6, 5); g.beginPath(); g.arc(x, 0, 2.5, 0, Math.PI * 2); g.stroke(); };
+      const hobSym = (x, w) => { g.fillStyle = '#26282a'; rr(x - w / 2, -D * 0.4, w, D * 0.8, 3); g.strokeStyle = 'rgba(255,255,255,.75)'; for (const [a, b, r] of [[-0.24, -0.18, 0.15], [0.24, -0.18, 0.11], [-0.24, 0.2, 0.11], [0.24, 0.2, 0.15]]) { g.beginPath(); g.arc(x + a * w, b * D, r * w, 0, Math.PI * 2); g.stroke(); } g.strokeStyle = 'rgba(0,0,0,.55)'; };
+      const elev = furnElev(f);
+      if (elev >= 60 || f.type === 'curtains') { // wisi na ścianie: linia przerywana, pod spodem widać podłogę i szafki dolne
+        g.globalAlpha = 0.45; g.setLineDash([6 * lw, 4 * lw]); g.lineWidth = 1.4 * lw;
+        if (f.type === 'k_wall_corner') { const c = Math.min(35, W * 0.6); g.beginPath(); [[-W / 2, -D / 2], [W / 2, -D / 2], [W / 2, -D / 2 + c], [-W / 2 + c, -D / 2 + c], [-W / 2 + c, D / 2], [-W / 2, D / 2]].forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); g.stroke(); } else rr(-W / 2, -D / 2, W, D, 1);
+        g.setLineDash([]);
+        if (f.type === 'k_wall' || f.type === 'k_wall_glass' || f.type === 'k_hood') line(-W / 2, -D / 2, W / 2, D / 2, W / 2, -D / 2, -W / 2, D / 2);
+      } else if (f.type === 'k_corner') {
+        const c = Math.min(60, W * 0.7); g.beginPath(); [[-W / 2, -D / 2], [W / 2, -D / 2], [W / 2, -D / 2 + c], [-W / 2 + c, -D / 2 + c], [-W / 2 + c, D / 2], [-W / 2, D / 2]].forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill(); g.stroke();
+      } else if (f.type === 'table_round' || f.type === 'side_table' || f.type === 'pouf') {
+        g.beginPath(); g.ellipse(0, 0, W / 2, D / 2, 0, 0, Math.PI * 2); g.fill(); g.stroke();
+      } else if (f.type === 'plant' || f.type === 'ficus') {
         g.beginPath(); g.arc(0, 0, W / 2, 0, Math.PI * 2); g.fill(); g.stroke();
         g.fillStyle = 'rgba(255,255,255,.2)'; for (let i = 0; i < 6; i++) { g.beginPath(); g.ellipse(Math.cos(i) * W / 5, Math.sin(i) * W / 5, W / 5, W / 10, i, 0, Math.PI * 2); g.fill(); }
       } else if (f.type === 'table' || f.type === 'coffee' || f.type === 'desk' || f.type === 'island') {
         rr(-W / 2, -D / 2, W, D, 4);
-      } else if (f.type === 'chair' || f.type === 'office_chair') {
-        rr(-W / 2, -D / 2, W, D, 6); g.fillStyle = 'rgba(0,0,0,.25)'; rr(-W / 2, D / 2 - 8, W, 8, 3);
+      } else if (f.type === 'chair' || f.type === 'chair_uph' || f.type === 'bar_stool' || f.type === 'office_chair') {
+        rr(-W / 2, -D / 2, W, D, 6); g.fillStyle = 'rgba(0,0,0,.25)'; rr(-W / 2, -D / 2, W, 8, 3);
       } else {
         rr(-W / 2, -D / 2, W, D, 3);
         g.fillStyle = 'rgba(255,255,255,.35)';
@@ -574,13 +587,20 @@ export class PlanEditor {
         } else if (f.type === 'corner') {
           g.fillStyle = 'rgba(0,0,0,.18)'; rr(-W / 2, -D / 2, W, 20, 3); rr(-W / 2, -D / 2, 22, D, 3);
           g.clearRect && null;
-        } else if (f.type === 'wardrobe' || f.type === 'dresser' || f.type === 'shelf' || f.type === 'kitchen') {
+        } else if (f.type === 'wardrobe' || f.type === 'dresser' || f.type === 'shelf' || f.type === 'kitchen' || f.type === 'ward_slide' || f.type === 'sideboard' || f.type === 'office_shelf') {
           g.strokeStyle = 'rgba(0,0,0,.3)';
           const k = Math.max(1, Math.round(W / 60));
           g.beginPath(); for (let i = 1; i < k; i++) { g.moveTo(-W / 2 + (W / k) * i, -D / 2); g.lineTo(-W / 2 + (W / k) * i, D / 2); } g.stroke();
-        } else if (f.type === 'bathtub') {
+          if (f.type === 'kitchen') { if (W > 120) sinkSym(W / 2 - 45, 46); if (W >= 180) hobSym(-W / 2 + 45, 56); }
+        } else if (f.type === 'k_sink') sinkSym(0, Math.min(56, W - 14));
+        else if (f.type === 'k_oven' || f.type === 'stove') hobSym(0, Math.min(56, W - 6));
+        else if (f.type === 'k_tall' || f.type === 'k_tall_oven' || f.type === 'k_fridge' || f.type === 'fridge' || f.type === 'fridge_sbs' || f.type === 'bath_tall') { g.strokeStyle = 'rgba(0,0,0,.3)'; line(-W / 2, -D / 2, W / 2, D / 2, W / 2, -D / 2, -W / 2, D / 2); } // wysoka zabudowa
+        else if (f.type === 'vanity' || f.type === 'vanity2') { g.fillStyle = '#eef5f9'; for (const x of f.type === 'vanity2' ? [-W / 4, W / 4] : [0]) rr(x - Math.min(23, W * 0.3), -D * 0.24, Math.min(46, W * 0.6), D * 0.62, 7); }
+        else if (f.type === 'washer' || f.type === 'laundry') { g.beginPath(); g.arc(0, 0, Math.min(W, D) * 0.3, 0, Math.PI * 2); g.stroke(); }
+        else if (f.type === 'bunk' || f.type === 'crib') { const v = f.type === 'bunk'; if (v) rr(-W / 2 + 10, -D / 2 + 10, W - 20, 30, 6); else rr(-W / 2 + 8, -D / 2 + 10, 26, D - 20, 6); }
+        else if (f.type === 'bathtub' || f.type === 'tub_free') {
           g.fillStyle = '#dff1fb'; rr(-W / 2 + 8, -D / 2 + 8, W - 16, D - 16, 20);
-        } else if (f.type === 'wc') {
+        } else if (f.type === 'wc' || f.type === 'bidet') {
           g.fillStyle = '#eee'; g.beginPath(); g.ellipse(0, 6, W / 2 - 3, D / 2 - 12, 0, 0, Math.PI * 2); g.fill(); g.stroke();
         } else if (f.type === 'tv') {
           g.fillStyle = '#111'; rr(-W / 2 + 15, -D / 2 + 2, W - 30, 6, 1);
@@ -589,9 +609,10 @@ export class PlanEditor {
       g.globalAlpha = 1;
       // etykieta
       const fs = 11 / this.sc;
-      if (Math.min(W, D) * this.sc > 26) {
+      // podpis tylko wtedy, gdy mieści się w meblu (wąskie szafki kuchenne obok siebie), nigdy do góry nogami
+      if (Math.min(W, D) * this.sc > 26 && elev < 60) {
         g.fillStyle = 'rgba(0,0,0,.7)'; g.font = `${fs}px system-ui, sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle';
-        g.fillText(def.name, 0, 0);
+        if (g.measureText(def.name).width < W * 0.96) { const a = ((f.rot || 0) % 360 + 360) % 360; if (a > 90 && a <= 270) g.rotate(Math.PI); g.fillText(def.name, 0, 0); }
       }
       g.restore();
     }
