@@ -244,6 +244,10 @@ try {
   await call('/client-error', { method: 'POST', body: errBody({ ver: '2.20', apk: 23 }) });
   r = await call('/admin/errors', { token: admin }); ok(r.j.items[0].status === 'new', 'ten sam błąd w nowszej wersji wraca jako nowy');
   r = await call(`/admin/errors/${g.key}`, { method: 'DELETE', token: admin }); r = await call('/admin/errors', { token: admin }); ok(r.j.items.length === 0, 'usunięcie błędu z listy');
+  await call('/client-error', { method: 'POST', body: errBody({ msg: 'Sklep Play – sprawdzanie aktualizacji: com.google.android.play.core.install.InstallException: -6: Install Error(-6)' }) });
+  r = await call('/admin/errors', { token: admin }); ok(r.j.items.length === 0, 'chwilowa odmowa Sklepu Play (-6) nie trafia do panelu');
+  await call('/client-error', { method: 'POST', body: errBody({ msg: 'Sklep Play – sprawdzanie aktualizacji: com.google.android.play.core.install.InstallException: -100: Install Error(-100)' }) });
+  r = await call('/admin/errors', { token: admin }); ok(r.j.items.length === 1, 'inne błędy Sklepu Play nadal trafiają do panelu');
   for (let i = 0; i < 25; i++) await call('/client-error', { method: 'POST', body: errBody({ msg: `Błąd ${i}` }) });
   r = await call('/admin/errors', { token: admin }); ok(r.j.items.length > 0 && r.j.items.length < 25, `limit zgłoszeń błędów z jednego adresu (${r.j.items.length} z 25)`);
   // ----- weryfikacja dwuetapowa (2FA) -----

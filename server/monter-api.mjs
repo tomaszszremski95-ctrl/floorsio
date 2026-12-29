@@ -570,6 +570,8 @@ const purgeErrors = () => { const old = Date.now() - 365 * 864e5; const n = db.e
 function recordClientError(b, ua) {
   const s = (v, n) => String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f]/g, '').slice(0, n);
   const msg = s(b.msg, 300).trim(); if (!msg) fail(400, 'Brak opisu błędu.');
+  // Sklep Play chwilowo odmawia aktualizacji (rozładowana bateria, brak miejsca, emulator bez konta) – to stan telefonu, nie błąd aplikacji
+  if (/InstallException: -6:/.test(msg)) return;
   const stack = s(b.stack, 2000);
   const frame = (stack.split('\n').find((l) => /:\d+:\d+/.test(l)) || '').replace(/https?:\/\/[^\s)]*\/([\w.-]+)(\?v=\w+)?/g, '$1').trim(); // tylko nazwa pliku – APK i www mają inne adresy
   const key = createHash('sha256').update(`${msg}|${frame}`).digest('hex').slice(0, 12);
