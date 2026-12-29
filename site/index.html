@@ -40,7 +40,7 @@
 <meta property="og:image:height" content="500">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
-{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Floorsio", "url": "https://floorsio.pl/", "applicationCategory": "BusinessApplication", "operatingSystem": "Android, Web", "inLanguage": ["pl", "uk", "en"], "description": "Darmowa aplikacja dla montażystów podłóg i drzwi: zmierz pokój w telefonie, a Floorsio policzy paczki paneli, odpad, listwy i robociznę i złoży wycenę w PDF.", "image": "https://floorsio.pl/img/og-pl.jpg", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "PLN"}, "publisher": {"@type": "Organization", "name": "Floorsio", "url": "https://floorsio.pl/", "email": "contact@floorsio.pl"}}
+{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Floorsio", "url": "https://floorsio.pl/", "applicationCategory": "BusinessApplication", "operatingSystem": "Android, Web", "inLanguage": ["pl", "uk", "en", "de"], "description": "Darmowa aplikacja dla montażystów podłóg i drzwi: zmierz pokój w telefonie, a Floorsio policzy paczki paneli, odpad, listwy i robociznę i złoży wycenę w PDF.", "image": "https://floorsio.pl/img/og-pl.jpg", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "PLN"}, "publisher": {"@type": "Organization", "name": "Floorsio", "url": "https://floorsio.pl/", "email": "contact@floorsio.pl"}}
 </script>
 <style>
 :root {
@@ -323,7 +323,7 @@ footer { padding-bottom: 70px; }
         <p class="film-note" data-t="filmNote">Film ma muzykę – włącz dźwięk.</p>
       </div>
       <div class="film-box">
-        <video class="js-film" controls playsinline preload="none" width="1920" height="1080" poster="/film/Floorsio-www-poziom-pl.webp" src="/film/Floorsio-www-poziom-pl.mp4" data-l="pl"></video>
+        <video class="js-film" controls playsinline preload="none" width="1920" height="1080" poster="/film/Floorsio-www-poziom-pl.webp?v=34" src="/film/Floorsio-www-poziom-pl.mp4?v=34" data-l="pl"></video>
         <button type="button" class="film-play js-film-play" aria-label="Odtwórz film" data-t-aria="filmPlay"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg></button>
       </div>
     </div>
@@ -662,8 +662,16 @@ document.querySelectorAll('.js-film').forEach(function (v) {
   v.addEventListener('ended', function () { b.hidden = false; });
 });
 document.querySelectorAll('.js-app').forEach(function (a) { a.href = APP; });
-if (PLAY_URL) document.querySelectorAll('.js-soon').forEach(function (el) { el.hidden = true; });
-if (PLAY_URL) document.querySelectorAll('.js-apk-file').forEach(function (a) { a.href = PLAY_URL; var i = a.querySelector('.js-apk-info'); if (i) i.remove(); });
+// Google Play: pasek u góry, przycisk instalacji na Androidzie i druga opcja w okienku
+var PLAY_TXT = { pl: ['Nowość', 'Floorsio jest w Google Play.', 'Zainstaluj ze sklepu', 'Z Google Play', 'Zwykła instalacja ze sklepu. Aktualizacje przychodzą same.', 'Otwórz w Google Play'],
+  uk: ['Новинка', 'Floorsio є в Google Play.', 'Встановити з магазину', 'З Google Play', 'Звичайне встановлення з магазину. Оновлення приходять самі.', 'Відкрити в Google Play'],
+  en: ['New', 'Floorsio is on Google Play.', 'Install from the store', 'From Google Play', 'A regular install from the store. Updates arrive on their own.', 'Open in Google Play'] }[LANG];
+if (PLAY_URL) {
+  var play = PLAY_URL + '&hl=' + LANG, put = function (sel, i) { document.querySelectorAll(sel).forEach(function (el) { el.textContent = PLAY_TXT[i]; }); };
+  put('.soon-tag', 0); put('[data-t=soonText]', 1); put('[data-t=soonLink]', 2); put('[data-t=optApkH]', 3); put('[data-t=optApkP]', 4); put('[data-t=optApkBtn]', 5);
+  document.querySelectorAll('.js-apk-file').forEach(function (a) { a.href = play; var i = a.querySelector('.js-apk-info'); if (i) i.remove(); });
+  document.querySelectorAll('.js-apk').forEach(function (a) { if (/Android/.test(navigator.userAgent) || a.closest('.js-soon')) { a.href = play; a.classList.remove('js-apk'); } });
+}
 {
   fetch('/apk/version.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) {
     apk = v; if (!PLAY_URL) document.querySelectorAll('.js-apk-file').forEach(function (a) { a.href = new URL(v.url, location.origin).href; }); showApk();
