@@ -40,7 +40,7 @@
 <meta property="og:image:height" content="500">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">
-{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Floorsio", "url": "https://floorsio.pl/", "applicationCategory": "BusinessApplication", "operatingSystem": "Android, Web", "inLanguage": ["pl", "uk", "en", "de"], "description": "Darmowa aplikacja dla montażystów podłóg i drzwi: zmierz pokój w telefonie, a Floorsio policzy paczki paneli, odpad, listwy i robociznę i złoży wycenę w PDF.", "image": "https://floorsio.pl/img/og-pl.jpg", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "PLN"}, "publisher": {"@type": "Organization", "name": "Floorsio", "url": "https://floorsio.pl/", "email": "contact@floorsio.pl"}}
+{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Floorsio", "url": "https://floorsio.pl/", "applicationCategory": "BusinessApplication", "operatingSystem": "Android, Web", "installUrl": "https://play.google.com/store/apps/details?id=pl.floorsio.app", "sameAs": ["https://play.google.com/store/apps/details?id=pl.floorsio.app"], "inLanguage": ["pl", "uk", "en", "de"], "description": "Darmowa aplikacja dla montażystów podłóg i drzwi: zmierz pokój w telefonie, a Floorsio policzy paczki paneli, odpad, listwy i robociznę i złoży wycenę w PDF.", "image": "https://floorsio.pl/img/og-pl.jpg", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "PLN"}, "publisher": {"@type": "Organization", "name": "Floorsio", "url": "https://floorsio.pl/", "email": "contact@floorsio.pl"}}
 </script>
 <style>
 :root {
@@ -255,7 +255,7 @@ dialog.dlg h2 { font-size: 28px; margin-bottom: 14px; padding-right: 36px; }
 .fb-msg.bad { color: #ef6b5b; }
 .fb-note { font-size: 13px; color: var(--kreda-2); margin: 0; }
 footer { padding-bottom: 70px; }
-/* pasek „wkrótce w Google Play” nad nagłówkiem – znika sam, gdy PLAY_URL jest wpisany */
+/* pasek „jest w Google Play” nad nagłówkiem */
 .soon { background: rgba(224, 116, 43, .13); border-bottom: 1px solid rgba(224, 116, 43, .35); font-size: 15px; line-height: 1.4; }
 .soon p { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; margin: 0 auto; padding: 9px 0; text-align: center; }
 .soon-tag { background: var(--pomaranczowy); color: var(--beton); font: 700 13px/1 var(--body); padding: 5px 9px; border-radius: 99px; white-space: nowrap; }
@@ -265,8 +265,8 @@ footer { padding-bottom: 70px; }
 </style>
 </head>
 <body>
-<div class="soon js-soon">
-  <p class="wrap"><span class="soon-tag" data-t="soonTag">Wkrótce</span><span data-t="soonText">Floorsio na Androida trafi do Google Play.</span><a class="js-apk" href="/app/?instaluj=1" data-t="soonLink">Już teraz zainstalujesz je stąd, za darmo</a></p>
+<div class="soon">
+  <p class="wrap"><span class="soon-tag" data-t="soonTag">Nowość</span><span data-t="soonText">Floorsio jest w Google Play.</span><a class="js-play" href="https://play.google.com/store/apps/details?id=pl.floorsio.app&amp;hl=pl&amp;referrer=utm_source%3Dfloorsio.pl%26utm_medium%3Dwww" data-t="soonLink">Zainstaluj ze sklepu</a></p>
 </div>
 <header class="wrap top">
   <a class="brand" href="/" aria-label="Floorsio">
@@ -292,10 +292,11 @@ footer { padding-bottom: 70px; }
     <div class="hero-t">
       <p class="lead" data-t="lead">Floorsio to aplikacja dla montażystów podłóg i drzwi. Rysujesz pomieszczenie w telefonie, a ona liczy paczki, odpad, listwy i robociznę – i składa z tego wycenę w PDF.</p>
       <div class="cta">
-        <a class="btn main js-apk" href="/app/?instaluj=1"><span data-t="get">Zainstaluj na telefonie</span><small data-t="getInfo">bez pliku APK, aktualizuje się sama</small></a>
+        <a class="btn main js-play js-get" href="https://play.google.com/store/apps/details?id=pl.floorsio.app&amp;hl=pl&amp;referrer=utm_source%3Dfloorsio.pl%26utm_medium%3Dwww"><span data-t="get">Zainstaluj z Google Play</span><small data-t="getInfo">na Androida, za darmo</small></a>
         <a class="btn alt js-app" href="/app/" data-t="open">Otwórz w przeglądarce</a>
       </div>
       <p class="demo-link"><a class="js-demo" href="/app/#demo" data-t="demo">Zobacz gotowe przykładowe zlecenie – bez konta i bez rysowania</a></p>
+      <p class="demo-link"><a class="js-apk" href="/app/?instaluj=1" data-t="noPlay">Bez Google Play: instalacja ze strony albo plik APK</a></p>
       <p class="free" data-t="free">Za darmo. Bez karty, bez reklam, bez limitów.</p>
       <a class="hero-donate js-donate" href="#" target="_blank" rel="noopener" hidden data-t="supHero">Oszczędza Ci czas? Wspomóż projekt</a>
     </div>
@@ -446,7 +447,7 @@ footer { padding-bottom: 70px; }
     <div class="wrap">
       <h2 data-t="finalH">Następny pomiar zrób już w Floorsio</h2>
       <div class="cta">
-        <a class="btn main js-apk" href="/app/?instaluj=1"><span data-t="get">Zainstaluj na telefonie</span><small data-t="getInfo">bez pliku APK, aktualizuje się sama</small></a>
+        <a class="btn main js-play js-get" href="https://play.google.com/store/apps/details?id=pl.floorsio.app&amp;hl=pl&amp;referrer=utm_source%3Dfloorsio.pl%26utm_medium%3Dwww"><span data-t="get">Zainstaluj z Google Play</span><small data-t="getInfo">na Androida, za darmo</small></a>
         <a class="btn alt js-app" href="/app/" data-t="open">Otwórz w przeglądarce</a>
       </div>
     </div>
@@ -461,6 +462,7 @@ footer { padding-bottom: 70px; }
       <a href="/prywatnosc.html" data-t="fPriv">Polityka prywatności</a>
       <a href="/usun-konto.html" data-t="fDel">Usuwanie konta</a>
       <a href="/poradnik.html" data-t="fGuide">Poradnik</a>
+      <a class="js-play" href="https://play.google.com/store/apps/details?id=pl.floorsio.app&amp;hl=pl&amp;referrer=utm_source%3Dfloorsio.pl%26utm_medium%3Dwww">Google Play</a>
       <!--kalkulatory-->
       <a href="https://github.com/tomaszszremski95-ctrl/floorsio" rel="noopener" data-t="fCode">Kod źródłowy na GitHubie</a>
     </nav>
@@ -471,7 +473,7 @@ footer { padding-bottom: 70px; }
   <button type="button" class="dlg-x js-close" aria-label="Zamknij" data-t-aria="close">×</button>
   <h2 id="get-h" data-t="dlH">Jak chcesz zainstalować Floorsio?</h2>
   <div class="opt web">
-    <h3 data-t="optWebH">Polecane: prosto ze strony</h3>
+    <h3 data-t="optWebH">Prosto ze strony</h3>
     <p data-t="optWebP">Ikona pojawi się na ekranie telefonu jak zwykła aplikacja: te same funkcje, to samo konto, a aktualizacje przychodzą same – bez pobierania pliku i bez ostrzeżeń telefonu.</p>
     <ol class="js-steps-android">
       <li data-t="optWeb1">Otwórz aplikację przyciskiem niżej, w Chrome.</li>
@@ -509,8 +511,6 @@ footer { padding-bottom: 70px; }
 <script>
 // Adres aplikacji z logowaniem (po przeprowadzce na nową domenę zmień tylko tę linię, np. 'https://floorsio.pl/app/').
 var APP = '/app/';
-// Link do Sklepu Google Play – gdy aplikacja tam będzie, wpisz go tutaj, a przycisk pobierania zmieni się sam.
-var PLAY_URL = '';
 
 var T = {
   uk: {
@@ -520,9 +520,9 @@ var T = {
     login: 'Увійти', goApp: 'Відкрити програму',
     h1: 'Виміряйте кімнату, розкладіть панелі й надішліть кошторис, поки ви ще в клієнта.',
     lead: 'Floorsio – програма для монтажників підлоги та дверей. Ви креслите приміщення в телефоні, а вона рахує упаковки, відходи, плінтуси й роботу – і складає з цього кошторис у PDF.',
-    get: 'Встановити на телефон', getInfo: 'без файлу APK, оновлюється сама', apkinfo: 'файл APK', open: 'Відкрити в браузері', demo: 'Подивитися готове замовлення-приклад – без акаунта й без малювання',
+    get: 'Встановити з Google Play', getInfo: 'для Android, безкоштовно', getIos: 'Встановити на телефон', getIosInfo: 'на iPhone через Safari', noPlay: 'Без Google Play: встановлення зі сторінки або файл APK', apkinfo: 'файл APK', open: 'Відкрити в браузері', demo: 'Подивитися готове замовлення-приклад – без акаунта й без малювання',
     free: 'Безкоштовно. Без картки, без реклами, без обмежень.',
-    soonTag: 'Незабаром', soonText: 'Floorsio для Android з’явиться в Google Play.', soonLink: 'Уже зараз можна встановити звідси, безкоштовно',
+    soonTag: 'Новинка', soonText: 'Floorsio є в Google Play.', soonLink: 'Встановити з магазину',
     filmH: 'Floorsio за 32 секунди', filmP: 'Замір кімнати, розкладка панелей, вигляд у 3D, список покупок і кошторис – так виглядає один візит до клієнта.', filmNote: 'У фільмі є музика – увімкніть звук.', filmPlay: 'Відтворити фільм',
     howH: 'Увесь візит до клієнта в одному телефоні', howSub: 'Без папірця, калькулятора й переписування розмірів увечері.',
     s1h: 'Виміряйте', s1p: 'Торкніться стіни й введіть довжину або візьміть її з лазерного далекоміра через Bluetooth. Додайте двері, вікна, труби й меблі. Кімнати складаються в цілу квартиру.',
@@ -562,7 +562,7 @@ var T = {
     altHome: 'Головний екран програми Floorsio', altPlan: 'План кімнати з розмірами стін', altFloor: 'Укладання панелей і кількість упаковок', alt3d: 'Квартира в 3D', altQuote: 'Перегляд кошторису',
     dlH: 'Як встановити Floorsio?', close: 'Закрити',
     optApkH: 'Або файл APK', optApkP: 'Класична програма для Android з нашого сервера. Телефон запитає, чи дозволити браузеру встановлювати програми, а кожну нову версію треба встановити вручну.', optApkBtn: 'Завантажити файл APK',
-    optWebH: 'Рекомендуємо: просто зі сторінки', optWebP: 'Значок з’явиться на екрані телефону як звичайна програма: ті самі функції, той самий обліковий запис, а оновлення приходять самі – без завантаження файлу й попереджень телефону.',
+    optWebH: 'Просто зі сторінки', optWebP: 'Значок з’явиться на екрані телефону як звичайна програма: ті самі функції, той самий обліковий запис, а оновлення приходять самі – без завантаження файлу й попереджень телефону.',
     optWeb1: 'Відкрийте програму кнопкою нижче, у Chrome.', optWeb2: 'Торкніться «Встановити», а якщо її немає: меню ⋮ → «Встановити застосунок» або «Додати на головний екран».',
     optIos1: 'Відкрийте програму кнопкою нижче, у Safari.', optIos2: 'Торкніться «Поділитися» (квадрат зі стрілкою), потім «На початковий екран».', optWebBtn: 'Відкрити й встановити зі сторінки',
     fbOpen: 'Повідомити про зауваження чи помилку', fbH: 'Повідомити про зауваження', fbText: 'Що покращити або що не працює?', fbEmail: 'Ваш e-mail – якщо хочете відповідь (необов’язково)',
@@ -576,9 +576,9 @@ var T = {
     login: 'Sign in', goApp: 'Open the app',
     h1: 'Measure the room, lay out the panels and send the quote before you leave the client.',
     lead: 'Floorsio is an app for floor and door installers. You draw the room on your phone, and it counts packs, waste, skirting and labour – then turns it into a PDF quote.',
-    get: 'Install on your phone', getInfo: 'no APK file, updates itself', apkinfo: 'APK file', open: 'Open in the browser', demo: 'See a finished sample job – no account, no drawing',
+    get: 'Install from Google Play', getInfo: 'for Android, free', getIos: 'Install on your phone', getIosInfo: 'on iPhone, through Safari', noPlay: 'Without Google Play: install from this site or use the APK file', apkinfo: 'APK file', open: 'Open in the browser', demo: 'See a finished sample job – no account, no drawing',
     free: 'Free. No card, no ads, no limits.',
-    soonTag: 'Coming soon', soonText: 'Floorsio for Android is coming to Google Play.', soonLink: 'You can already install it from here, for free',
+    soonTag: 'New', soonText: 'Floorsio is on Google Play.', soonLink: 'Install from the store',
     filmH: 'Floorsio in 32 seconds', filmP: 'Measuring a room, laying out the panels, a 3D view, the shopping list and the quote – this is what one client visit looks like.', filmNote: 'The video has music – turn the sound on.', filmPlay: 'Play the video',
     howH: 'The whole client visit on one phone', howSub: 'No notepad, no calculator, no copying measurements out in the evening.',
     s1h: 'Measure', s1p: 'Tap a wall and type its length, or take it from a laser distance meter over Bluetooth. Add doors, windows, pipes and furniture. Rooms join into a whole flat.',
@@ -618,7 +618,7 @@ var T = {
     altHome: 'Floorsio app home screen', altPlan: 'Room plan with wall lengths', altFloor: 'Panel layout and pack count', alt3d: 'The flat in 3D', altQuote: 'Quote preview',
     dlH: 'How do you want to install Floorsio?', close: 'Close',
     optApkH: 'Or the APK file', optApkP: 'The classic Android app from our server. Your phone will ask whether to let the browser install apps, and each new version has to be installed by hand.', optApkBtn: 'Download the APK file',
-    optWebH: 'Recommended: straight from the website', optWebP: 'Its icon appears on your home screen like a regular app: same features, same account, and updates arrive on their own – no file to download and no phone warnings.',
+    optWebH: 'Straight from the website', optWebP: 'Its icon appears on your home screen like a regular app: same features, same account, and updates arrive on their own – no file to download and no phone warnings.',
     optWeb1: 'Open the app with the button below, in Chrome.', optWeb2: 'Tap “Install”, or if it is not there: menu ⋮ → “Install app” or “Add to Home screen”.',
     optIos1: 'Open the app with the button below, in Safari.', optIos2: 'Tap Share (the square with an arrow), then “Add to Home Screen”.', optWebBtn: 'Open and install from the website',
     fbOpen: 'Report an issue or suggestion', fbH: 'Send feedback', fbText: 'What should we improve, or what does not work?', fbEmail: 'Your email – if you want a reply (optional)',
@@ -634,7 +634,7 @@ if (LANG === 'pl') {
   document.querySelectorAll('[data-t]').forEach(function (el) { PL[el.dataset.t] = el.textContent; });
   document.querySelectorAll('[data-t-html]').forEach(function (el) { PL[el.dataset.tHtml] = el.innerHTML; });
 }
-PL.title = document.title; PL.goApp = 'Otwórz aplikację';
+PL.title = document.title; PL.goApp = 'Otwórz aplikację'; PL.getIos = 'Zainstaluj na telefonie'; PL.getIosInfo = 'na iPhonie przez Safari';
 PL.fbShort = 'Napisz, co chcesz zgłosić.'; PL.fbBadMail = 'Niepoprawny adres e-mail.'; PL.fbLimit = 'Za dużo zgłoszeń – spróbuj za jakiś czas.';
 PL.fbErr = 'Nie udało się wysłać. Sprawdź internet i spróbuj jeszcze raz.'; PL.fbOk = 'Dziękujemy! Zgłoszenie wysłane.'; PL.fbSending = 'Wysyłam…';
 var D = LANG === 'pl' ? PL : T[LANG];
@@ -662,23 +662,21 @@ document.querySelectorAll('.js-film').forEach(function (v) {
   v.addEventListener('ended', function () { b.hidden = false; });
 });
 document.querySelectorAll('.js-app').forEach(function (a) { a.href = APP; });
-// Google Play: pasek u góry, przycisk instalacji na Androidzie i druga opcja w okienku
-var PLAY_TXT = { pl: ['Nowość', 'Floorsio jest w Google Play.', 'Zainstaluj ze sklepu', 'Z Google Play', 'Zwykła instalacja ze sklepu. Aktualizacje przychodzą same.', 'Otwórz w Google Play'],
-  uk: ['Новинка', 'Floorsio є в Google Play.', 'Встановити з магазину', 'З Google Play', 'Звичайне встановлення з магазину. Оновлення приходять самі.', 'Відкрити в Google Play'],
-  en: ['New', 'Floorsio is on Google Play.', 'Install from the store', 'From Google Play', 'A regular install from the store. Updates arrive on their own.', 'Open in Google Play'] }[LANG];
-if (PLAY_URL) {
-  var play = PLAY_URL + '&hl=' + LANG, put = function (sel, i) { document.querySelectorAll(sel).forEach(function (el) { el.textContent = PLAY_TXT[i]; }); };
-  put('.soon-tag', 0); put('[data-t=soonText]', 1); put('[data-t=soonLink]', 2); put('[data-t=optApkH]', 3); put('[data-t=optApkP]', 4); put('[data-t=optApkBtn]', 5);
-  document.querySelectorAll('.js-apk-file').forEach(function (a) { a.href = play; var i = a.querySelector('.js-apk-info'); if (i) i.remove(); });
-  document.querySelectorAll('.js-apk').forEach(function (a) { if (/Android/.test(navigator.userAgent) || a.closest('.js-soon')) { a.href = play; a.classList.remove('js-apk'); } });
-}
+// linki do sklepu w języku strony
+document.querySelectorAll('.js-play').forEach(function (a) { a.href = a.href.replace('hl=pl', 'hl=' + LANG); });
 {
   fetch('/apk/version.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (v) {
-    apk = v; if (!PLAY_URL) document.querySelectorAll('.js-apk-file').forEach(function (a) { a.href = new URL(v.url, location.origin).href; }); showApk();
+    apk = v; document.querySelectorAll('.js-apk-file').forEach(function (a) { a.href = new URL(v.url, location.origin).href; }); showApk();
   }).catch(function () { /* zostaje link /apk/ */ });
   var getDlg = document.getElementById('get-dlg');
   var isIOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   if (isIOS) { getDlg.querySelector('.js-opt-apk').hidden = true; getDlg.querySelector('.js-steps-android').hidden = true; getDlg.querySelector('.js-steps-ios').hidden = false; }
+  // iPhone nie ma Google Play: główny przycisk otwiera okienko z instalacją przez Safari
+  if (isIOS) document.querySelectorAll('.js-get').forEach(function (a) {
+    a.href = APP + '?instaluj=1'; a.classList.add('js-apk');
+    a.querySelector('span').textContent = D.getIos; a.querySelector('small').textContent = D.getIosInfo;
+  });
+  if (isIOS) document.querySelectorAll('[data-t=noPlay]').forEach(function (a) { a.parentNode.hidden = true; });
   document.querySelectorAll('.js-apk').forEach(function (a) {
     a.addEventListener('click', function (e) { if (!getDlg.showModal) return; e.preventDefault(); getDlg.showModal(); });
   });
